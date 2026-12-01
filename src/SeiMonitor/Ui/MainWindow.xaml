@@ -457,20 +457,38 @@
                                         <PasswordBox x:Name="PassCfgSenha" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
                                     </StackPanel>
                                 </Grid>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2*"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                        <TextBlock Text="Unidade de Lotação (carregada do SEI):" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="2*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Órgão (SEI / SEAD):" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
+                                            <ComboBox x:Name="CmbCfgOrgao"
+                                                      Height="28"
+                                                      DisplayMemberPath="Display"
+                                                      SelectedValuePath="Sigla"
+                                                      TextSearch.TextPath="Sigla"
+                                                      IsTextSearchEnabled="True"
+                                                      Background="{DynamicResource Bg2}"
+                                                      Foreground="{DynamicResource Fg}"
+                                                      BorderBrush="{DynamicResource BorderBrush}"/>
+                                        </StackPanel>
+                                        <Button x:Name="BtnLoadUnits"
+                                                Grid.Column="1"
+                                                Content="🔄 Carregar Unidades"
+                                                Height="28"
+                                                Padding="10,0"
+                                                Margin="8,0"
+                                                VerticalAlignment="Bottom"
+                                                Background="{DynamicResource Bg3}"
+                                                Foreground="{DynamicResource Fg}"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                Click="OnLoadUnitsClick"/>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Unidade de Lotação (carregada do SEI):" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
                                             <ComboBox x:Name="CmbCfgUnidade"
-                                                      Grid.Column="0"
                                                       Height="28"
                                                       DisplayMemberPath="Display"
                                                       SelectedValuePath="Id"
@@ -479,31 +497,8 @@
                                                       Background="{DynamicResource Bg2}"
                                                       Foreground="{DynamicResource Fg}"
                                                       BorderBrush="{DynamicResource BorderBrush}"/>
-                                            <Button x:Name="BtnLoadUnits"
-                                                    Grid.Column="1"
-                                                    Content="🔄 Carregar Unidades"
-                                                    Height="28"
-                                                    Padding="10,0"
-                                                    Margin="6,0,0,0"
-                                                    Background="{DynamicResource Bg3}"
-                                                    Foreground="{DynamicResource Fg}"
-                                                    BorderBrush="{DynamicResource BorderBrush}"
-                                                    Click="OnLoadUnitsClick"/>
-                                        </Grid>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                        <TextBlock Text="Órgão (SEI / SEAD):" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                        <ComboBox x:Name="CmbCfgOrgao"
-                                                  Height="28"
-                                                  DisplayMemberPath="Display"
-                                                  SelectedValuePath="Sigla"
-                                                  TextSearch.TextPath="Sigla"
-                                                  IsTextSearchEnabled="True"
-                                                  Background="{DynamicResource Bg2}"
-                                                  Foreground="{DynamicResource Fg}"
-                                                  BorderBrush="{DynamicResource BorderBrush}"/>
-                                    </StackPanel>
-                                </Grid>
+                                        </StackPanel>
+                                    </Grid>
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="💾 Salvar no Windows Credential Manager" Style="{StaticResource PrimaryButtonStyle}" Click="OnSaveCredentialsClick" Margin="0,0,8,0"/>
                                     <Button Content="🗑️ Remover do Cofre" Style="{StaticResource SecondaryButtonStyle}" Click="OnDeleteCredentialsClick"/>

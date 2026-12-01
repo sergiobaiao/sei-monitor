@@ -177,15 +177,37 @@ public sealed class SeiClient : ISeiClient
 
     private async Task<SeiAuthResult> LoginToApiAsync(string api, CancellationToken ct)
     {
-        if (api == "SEAD")
-        {
-            return _seadSession ??= new SeiAuthResult(
-                await AuthenticateSeadAsync(ct).ConfigureAwait(false), api, DateTime.UtcNow);
-        }
+        var existing = api == "SEAD" ? _seadSession : _wsseiSession;
+        if (existing != null) return existing;
 
-        return _wsseiSession ??= new SeiAuthResult(
-            await AuthenticateWsseiAsync(ct).ConfigureAwait(false), api, DateTime.UtcNow);
+        // Login recusado não se repete com a mesma senha: várias tentativas seguidas bloqueiam a conta no SEI.
+        var (user, pass) = GetCredentials();
+        int fingerprint = HashCode.Combine(api, user, pass, _config.SeiWsseiOrgao, _config.SeiSeadOrgao);
+        if (_rejectedLogins.TryGetValue(api, out var rejected) && rejected.Fingerprint == fingerprint &&
+            DateTime.UtcNow - rejected.At < RejectedLoginBackoff)
+            throw new SeiException(SeiErrorCode.AcessoNegado);
+
+        try
+        {
+            var token = api == "SEAD"
+                ? await AuthenticateSeadAsync(ct).ConfigureAwait(false)
+                : await AuthenticateWsseiAsync(ct).ConfigureAwait(false);
+            _rejectedLogins.Remove(api);
+            var session = new SeiAuthResult(token, api, DateTime.UtcNow);
+            if (api == "SEAD") _seadSession = session; else _wsseiSession = session;
+            return session;
+        }
+        catch (SeiException ex) when (ex.ErrorCode == SeiErrorCode.AcessoNegado)
+        {
+            _rejectedLogins[api] = (fingerprint, DateTime.UtcNow);
+            _db.Log("WARN", $"Login em {api} recusado. Novas tentativas com a mesma senha suspensas por {RejectedLoginBackoff.TotalMinutes:0} min para não bloquear a conta.");
+            throw;
+        }
     }
+
+    private static readonly TimeSpan RejectedLoginBackoff = TimeSpan.FromMinutes(30);
+    private SeiAuthResult? _confirmedWsseiSession;
+    private readonly Dictionary<string, (int Fingerprint, DateTime At)> _rejectedLogins = new();
 
     private async Task<string> AuthenticateWsseiAsync(CancellationToken ct)
     {
@@ -525,6 +547,10 @@ public sealed class SeiClient : ISeiClient
             // O WSSEI pode responder 401 ou 403 quando o token expira.
             response.Dispose();
 
+            // Token já renovado e ainda negado: é negação de acesso ao recurso. Renovar de novo faria um login por requisição.
+            if (ReferenceEquals(auth, _confirmedWsseiSession))
+                throw new SeiException(SeiErrorCode.AcessoNegado);
+
             var renewed = await GetApiSessionAsync("WSSEI", auth, ct).ConfigureAwait(false);
             if (renewed.SourceApi != "WSSEI")
                 throw new SeiException(SeiErrorCode.Indisponivel);
@@ -547,6 +573,7 @@ public sealed class SeiClient : ISeiClient
                 response.StatusCode == (HttpStatusCode)422)
             {
                 response.Dispose();
+                _confirmedWsseiSession = renewed;
                 throw new SeiException(SeiErrorCode.AcessoNegado);
             }
         }

@@ -689,4 +689,32 @@ public class SeiClientTests
         Assert.Null(items[1].GrupoId);
         Assert.Contains(handler.RequestsReceived, r => r.RequestUri!.Query.Contains("start=0") && r.RequestUri.Query.Contains("limit=100"));
     }
+
+    [Fact]
+    public async Task ResourceDenied_RenewsTokenOnlyOnce()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/processo/listar/meus/acompanhamentos", HttpStatusCode.Forbidden, "{}");
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        for (int i = 0; i < 3; i++)
+            await Assert.ThrowsAsync<SeiException>(() => client.ListAcompanhamentosAsync("110000001"));
+
+        // Login inicial + uma renovação; sem novo login a cada requisição negada.
+        Assert.Equal(2, handler.RequestsReceived.Count(r => r.RequestUri!.AbsolutePath.EndsWith("/autenticar")));
+    }
+
+    [Fact]
+    public async Task RejectedLogin_IsNotRetriedWithSamePassword()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": false}");
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha-errada"));
+
+        for (int i = 0; i < 3; i++)
+            await Assert.ThrowsAnyAsync<Exception>(() => client.AuthenticateAsync());
+
+        Assert.Equal(1, handler.RequestsReceived.Count(r => r.RequestUri!.AbsolutePath.EndsWith("/autenticar")));
+    }
 }
