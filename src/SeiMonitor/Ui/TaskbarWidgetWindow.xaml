@@ -14,7 +14,7 @@
         MouseLeftButtonUp="OnWidgetMouseClick">
 
     <Border x:Name="PillBorder"
-            Background="{DynamicResource OverlaySurface}"
+            Background="{DynamicResource TaskbarSurface}"
             BorderThickness="0"
             CornerRadius="0"
             Padding="8,0,8,0"

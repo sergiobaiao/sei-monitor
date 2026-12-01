@@ -67,6 +67,9 @@ public static class Theme
         res["Bg2"] = isDark ? Brush("#202024") : Brush("#f1f5f9"); // Header / Barra superior
         res["Bg3"] = isDark ? Brush("#27272a") : Brush("#e2e8f0"); // Inputs / Hover / Pills
         res["OverlaySurface"] = isDark ? Brush("#E618181b") : Brush("#E6ffffff");
+        // Widget da barra: quase transparente (alfa 1 mantém o clique) para mostrar a cor real da taskbar.
+        res["TaskbarSurface"] = Brush("#01000000");
+        res["TaskbarHover"] = isDark ? Brush("#1Affffff") : Brush("#0D000000");
 
         // Foregrounds / Tipografia
         res["Fg"] = isDark ? Brush("#f4f4f5") : Brush("#0f172a");       // Texto primário

@@ -293,7 +293,7 @@ public partial class TaskbarWidgetWindow : Window
         _isMouseOver = true;
         _viewModel.Pause();
         _currentClock?.Controller?.Pause();
-        PillBorder.SetResourceReference(Border.BackgroundProperty, "Bg3");
+        PillBorder.SetResourceReference(Border.BackgroundProperty, "TaskbarHover");
     }
 
     private void OnWidgetMouseLeave(object sender, MouseEventArgs e)
@@ -301,7 +301,7 @@ public partial class TaskbarWidgetWindow : Window
         _isMouseOver = false;
         _viewModel.Resume();
         _currentClock?.Controller?.Resume();
-        PillBorder.SetResourceReference(Border.BackgroundProperty, "OverlaySurface");
+        PillBorder.SetResourceReference(Border.BackgroundProperty, "TaskbarSurface");
     }
 
     private void OnWidgetMouseClick(object sender, MouseButtonEventArgs e)

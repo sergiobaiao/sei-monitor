@@ -354,7 +354,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private string _seiUnidadeSigla = string.Empty;
     private string _seiUsuarioNome = string.Empty;
     private string _userKeywordsRaw = string.Empty;
-    private int _checkIntervalMinutes = 5;
+    private int _checkIntervalMinutes = 30;
     private int _seiTimeoutSeconds = 120;
     private bool _desktopFenceEnabled = true;
     private bool _taskbarWidgetEnabled = true;

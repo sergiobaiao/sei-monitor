@@ -289,6 +289,53 @@ public sealed class SeiPoller : ISeiPoller
                 _db.Log("WARN", $"Erro inesperado ao consultar Caixa de Entrada: {Database.SanitizeLogMessage(ex.Message)}");
             }
 
+            // 2b. Acompanhamento Especial do usuário no SEI (falha aqui não bloqueia a Caixa de Entrada)
+            try
+            {
+                var acompanhamentos = await _client.ListAcompanhamentosAsync(unidade, ct).ConfigureAwait(false);
+                foreach (var ac in acompanhamentos)
+                {
+                    var item = ac.Process;
+                    var grupoId = ac.GrupoId ?? SemGrupoId;
+                    if (candidates.TryGetValue(item.IdProcedimento, out var existing))
+                    {
+                        candidates[item.IdProcedimento] = existing with
+                        {
+                            ProtocoloFormatado = !string.IsNullOrWhiteSpace(item.ProtocoloFormatado) ? item.ProtocoloFormatado : existing.ProtocoloFormatado,
+                            Descricao = item.Descricao ?? existing.Descricao,
+                            TipoProcesso = item.TipoProcesso ?? existing.TipoProcesso,
+                            Origem = existing.Origem is "CAIXA_ENTRADA" or "AMBOS" ? "AMBOS" : "ACOMPANHAMENTO",
+                            IdGrupoEspecial = grupoId
+                        };
+                    }
+                    else
+                    {
+                        candidates[item.IdProcedimento] = new CandidateProcess(
+                            item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "ACOMPANHAMENTO", grupoId);
+                    }
+                }
+
+                foreach (var grupo in acompanhamentos.GroupBy(a => a.GrupoId ?? SemGrupoId))
+                {
+                    _db.UpsertSpecialGroup(new SpecialGroup
+                    {
+                        Id = grupo.Key,
+                        Nome = grupo.Key == SemGrupoId ? "Sem grupo" : grupo.First().GrupoNome ?? $"Grupo {grupo.Key}",
+                        TotalProcessos = grupo.Count()
+                    });
+                }
+            }
+            catch (SeiException ex)
+            {
+                errorsCount++;
+                _db.Log("WARN", $"Falha ao consultar Acompanhamento Especial do SEI: {ex.SafeErrorCode}");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                errorsCount++;
+                _db.Log("WARN", $"Erro inesperado ao consultar Acompanhamento Especial: {Database.SanitizeLogMessage(ex.Message)}");
+            }
+
             // 3. Varredura com verificação leve (limit=1) por processo candidato
             foreach (var candidate in candidates.Values)
             {
@@ -319,11 +366,23 @@ public sealed class SeiPoller : ISeiPoller
                 bool docCountChanged = cached != null && cached.TotalDocumentos != summary.TotalDocumentos;
                 bool activityChanged = cached != null && !string.Equals(cached.UltimaAtividadeData, summary.UltimaAtividadeData, StringComparison.Ordinal);
 
-                bool hasDelta = isNew || docCountChanged || activityChanged;
+                // ponytail: versões antigas gravavam o id interno como número; busca o detalhe até achar o número real.
+                bool protocolMissing = cached != null && cached.ProtocoloFormatado == cached.Id;
+
+                bool hasDelta = isNew || docCountChanged || activityChanged || protocolMissing;
 
                 if (!hasDelta)
                 {
-                    // Zero overhead: nenhuma requisição adicional, preserva status local
+                    // Zero overhead: nenhuma requisição adicional, preserva status local.
+                    // Só grava origem/grupo quando o Acompanhamento Especial do SEI mudou.
+                    string origemAtual = cached!.Origem == candidate.Origem ? cached.Origem : "AMBOS";
+                    string? grupoAtual = candidate.IdGrupoEspecial ?? cached.IdGrupoEspecial;
+                    if (origemAtual != cached.Origem || grupoAtual != cached.IdGrupoEspecial)
+                    {
+                        cached.Origem = origemAtual;
+                        cached.IdGrupoEspecial = grupoAtual;
+                        _db.UpsertMonitoredProcess(cached);
+                    }
                     unchangedCount++;
                     continue;
                 }
@@ -416,11 +475,9 @@ public sealed class SeiPoller : ISeiPoller
                 var updatedProc = new MonitoredProcess
                 {
                     Id = candidate.Id,
-                    ProtocoloFormatado = !string.IsNullOrWhiteSpace(detail.ProtocoloFormatado)
-                        ? detail.ProtocoloFormatado
-                        : (!string.IsNullOrWhiteSpace(summary.ProtocoloFormatado)
-                            ? summary.ProtocoloFormatado
-                            : (!string.IsNullOrWhiteSpace(candidate.ProtocoloFormatado) ? candidate.ProtocoloFormatado : candidate.Id)),
+                    // O id interno do SEI não é número de processo: só serve quando nenhuma fonte traz o número.
+                    ProtocoloFormatado = new[] { detail.ProtocoloFormatado, candidate.ProtocoloFormatado, summary.ProtocoloFormatado }
+                        .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && p != candidate.Id) ?? candidate.Id,
                     Descricao = detail.Descricao ?? candidate.Descricao ?? cached?.Descricao,
                     TipoProcesso = detail.TipoProcesso ?? candidate.TipoProcesso ?? cached?.TipoProcesso,
                     Origem = origemFinal,
@@ -548,6 +605,8 @@ public sealed class SeiPoller : ISeiPoller
             _client.Dispose();
         }
     }
+
+    private const string SemGrupoId = "0";
 
     private sealed record CandidateProcess(
         string Id,

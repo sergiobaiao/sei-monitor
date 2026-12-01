@@ -315,12 +315,8 @@ public partial class TaskbarFlyoutWindow : Window
     {
         _viewModel.OnDeactivated();
         Hide();
-        if (Application.Current?.MainWindow != null)
-        {
-            Application.Current.MainWindow.Show();
-            Application.Current.MainWindow.WindowState = WindowState.Normal;
-            Application.Current.MainWindow.Activate();
-        }
+        // Application.MainWindow é a primeira janela criada (a Fence), não o painel de controle.
+        (Application.Current as App)?.RestoreAndFocusMainWindow();
     }
 
     protected override void OnClosed(EventArgs e)

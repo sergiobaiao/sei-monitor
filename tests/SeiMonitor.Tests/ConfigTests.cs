@@ -24,7 +24,7 @@ public class ConfigTests : IDisposable
     [Fact]
     public void DefaultValues_OnCleanDatabase_MatchExpectedDefaults()
     {
-        Assert.Equal(5, _config.CheckIntervalMinutes);
+        Assert.Equal(30, _config.CheckIntervalMinutes);
         Assert.Equal(120, _config.SeiTimeoutSeconds);
         Assert.True(_config.DesktopFenceEnabled);
         Assert.Equal(0.92, _config.FenceAlpha, 2);

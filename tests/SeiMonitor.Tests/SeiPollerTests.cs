@@ -72,6 +72,11 @@ public sealed class TestSeiClient : ISeiClient
         );
     }
 
+    public List<SeiAcompanhamentoItem> Acompanhamentos { get; } = new();
+
+    public Task<List<SeiAcompanhamentoItem>> ListAcompanhamentosAsync(string unidade, CancellationToken ct = default) =>
+        Task.FromResult(Acompanhamentos.ToList());
+
     public void Dispose() { }
 }
 
@@ -674,5 +679,68 @@ public class SeiPollerTests : IDisposable
         var saved = _db.GetMonitoredProcess(procId);
         Assert.NotNull(saved);
         Assert.False(saved!.IsReadLocally);
+    }
+
+    [Fact]
+    public async Task PollOnceAsync_InternalIdNeverReplacesSearchProtocol()
+    {
+        _client.SearchResult = new ProcessListResult(1, new List<SeiProcessItem>
+        {
+            new("30246000", "00002.000010/2026-10", "Desc", "Tipo", "GINFO", null, null)
+        });
+
+        await _poller.PollOnceAsync();
+
+        Assert.Equal("00002.000010/2026-10", _db.GetMonitoredProcess("30246000")!.ProtocoloFormatado);
+    }
+
+    [Fact]
+    public async Task PollOnceAsync_CachedRowWithIdAsProtocol_RefetchesDetail()
+    {
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "30415898", ProtocoloFormatado = "30415898", Origem = "CAIXA_ENTRADA" });
+        _client.ProcessDetails["30415898"] = new ProcessDetail("30415898", "00002.000020/2026-20", "Desc", "Tipo", "GINFO", 0,
+            new List<string>(), new List<SeiDocumentItem>(), new List<SeiActivityItem>());
+
+        await _poller.PollOnceAsync();
+
+        Assert.Single(_client.ProcessDetailsCalls);
+        Assert.Equal("00002.000020/2026-20", _db.GetMonitoredProcess("30415898")!.ProtocoloFormatado);
+    }
+
+    [Fact]
+    public async Task PollOnceAsync_AcompanhamentoEspecial_SavesOriginGroupAndMergesWithInbox()
+    {
+        _client.SearchResult = new ProcessListResult(1, new List<SeiProcessItem>
+        {
+            new("200", "00002.000200/2026-00", null, null, "GINFO", null, null)
+        });
+        _client.Acompanhamentos.Add(new(new SeiProcessItem("100", "00002.000100/2026-00", "Contrato", "Licitação", "GINFO", null, null), "7", "Contratos"));
+        _client.Acompanhamentos.Add(new(new SeiProcessItem("200", "00002.000200/2026-00", null, null, "GINFO", null, null), null, null));
+
+        await _poller.PollOnceAsync();
+
+        var only = _db.GetMonitoredProcess("100")!;
+        Assert.Equal("ACOMPANHAMENTO", only.Origem);
+        Assert.Equal("7", only.IdGrupoEspecial);
+        Assert.Equal("00002.000100/2026-00", only.ProtocoloFormatado);
+        Assert.Equal("AMBOS", _db.GetMonitoredProcess("200")!.Origem);
+        var groups = _db.ListSpecialGroups();
+        Assert.Contains(groups, g => g.Id == "7" && g.Nome == "Contratos" && g.TotalProcessos == 1);
+        Assert.Contains(groups, g => g.Id == "0" && g.Nome == "Sem grupo");
+    }
+
+    [Fact]
+    public async Task PollOnceAsync_AcompanhamentoAddedToUnchangedProcess_PersistsGroupWithoutDetails()
+    {
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "300", ProtocoloFormatado = "00002.000300/2026-00", Origem = "CAIXA_ENTRADA" });
+        _client.LightSummaries["300"] = new LightProcessSummary("300", 0, null, null, null, "00002.000300/2026-00");
+        _client.Acompanhamentos.Add(new(new SeiProcessItem("300", "00002.000300/2026-00", null, null, null, null, null), "9", "TI"));
+
+        await _poller.PollOnceAsync();
+
+        Assert.Empty(_client.ProcessDetailsCalls);
+        var saved = _db.GetMonitoredProcess("300")!;
+        Assert.Equal("AMBOS", saved.Origem);
+        Assert.Equal("9", saved.IdGrupoEspecial);
     }
 }

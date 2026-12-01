@@ -118,6 +118,9 @@ public sealed record SeiProcessItem(
     List<string>? UnidadesAbertas
 );
 
+/// <summary>Processo em Acompanhamento Especial do usuário no SEI, com o grupo (quando houver).</summary>
+public sealed record SeiAcompanhamentoItem(SeiProcessItem Process, string? GrupoId, string? GrupoNome);
+
 public sealed record ProcessListResult(
     int Total,
     List<SeiProcessItem> Items

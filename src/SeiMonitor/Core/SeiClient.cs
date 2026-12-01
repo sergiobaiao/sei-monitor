@@ -64,6 +64,7 @@ public interface ISeiClient : IDisposable
     Task<ProcessDetail> GetProcessDetailsAsync(string idProcedimento, string unidade, string? protocolo, CancellationToken ct)
         => GetProcessDetailsAsync(idProcedimento, unidade, ct);
     Task<string?> ResolveUnitIdAsync(string? sigla, CancellationToken ct = default) => Task.FromResult<string?>(null);
+    Task<List<SeiAcompanhamentoItem>> ListAcompanhamentosAsync(string unidade, CancellationToken ct = default) => Task.FromResult(new List<SeiAcompanhamentoItem>());
     Task<List<SeiUnidadeItem>> GetUserUnitsAsync(bool forceRefresh = false, CancellationToken ct = default) => Task.FromResult(new List<SeiUnidadeItem>());
     Task<List<SeiOrgaoItem>> FetchOrgaosFromPortalAsync(CancellationToken ct = default) => Task.FromResult(new List<SeiOrgaoItem>(SeiOrgaoItem.DefaultOrgaos));
 }
@@ -776,6 +777,99 @@ public sealed class SeiClient : ISeiClient
         }
     }
 
+    /// <summary>
+    /// Processos em Acompanhamento Especial do usuário (WSSEI <c>processo/listar/meus/acompanhamentos</c>),
+    /// com o grupo vindo de <c>acompanhamentoespecial/listar</c>. A SEAD não tem equivalente.
+    /// </summary>
+    public async Task<List<SeiAcompanhamentoItem>> ListAcompanhamentosAsync(string unidade, CancellationToken ct = default)
+    {
+        var baseUrl = _config.SeiWsseiBaseUrl.TrimEnd('/');
+        var processos = await ListWsseiPagesAsync($"{baseUrl}/processo/listar/meus/acompanhamentos", unidade, ct).ConfigureAwait(false);
+
+        // Grupo por número do processo. Sem grupo não impede o monitoramento.
+        var grupos = new Dictionary<string, (string Id, string? Nome)>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var item in await ListWsseiPagesAsync($"{baseUrl}/acompanhamentoespecial/listar", unidade, ct).ConfigureAwait(false))
+            {
+                var numero = ReadText(item, "protocoloFormatado");
+                var grupoId = ReadText(item, "idGrupoAcompanhamento");
+                if (numero != null && grupoId != null)
+                    grupos[numero] = (grupoId, ReadText(item, "nomeGrupoAcompanhamento"));
+            }
+        }
+        catch (SeiException ex) when (ex.ErrorCode != SeiErrorCode.NaoConfigurado)
+        {
+            _db.Log("WARN", $"Grupos de Acompanhamento Especial indisponíveis: {ex.SafeErrorCode}");
+        }
+
+        var result = new List<SeiAcompanhamentoItem>();
+        foreach (var item in processos)
+        {
+            var attrs = item.TryGetProperty("atributos", out var a) && a.ValueKind == JsonValueKind.Object ? a : item;
+            var id = ReadText(attrs, "idProcedimento") ?? ReadText(item, "id");
+            var numero = ReadText(attrs, "numero") ?? ReadText(attrs, "protocoloFormatado") ?? "";
+            if (string.IsNullOrWhiteSpace(id)) continue;
+
+            var sigla = attrs.TryGetProperty("unidade", out var u) && u.ValueKind == JsonValueKind.Object ? ReadText(u, "sigla") : null;
+            var process = new SeiProcessItem(id, numero, ReadText(attrs, "descricao"), ReadText(attrs, "tipoProcesso"), sigla, null, new List<string>());
+            var grupo = grupos.TryGetValue(numero, out var g) ? g : default;
+            result.Add(new SeiAcompanhamentoItem(process, grupo.Id, grupo.Nome));
+        }
+        return result;
+    }
+
+    /// <summary>Lê todas as páginas de uma listagem WSSEI (<c>start</c> = número da página, 100 por página).</summary>
+    private async Task<List<JsonElement>> ListWsseiPagesAsync(string url, string unidade, CancellationToken ct)
+    {
+        const int pageSize = 100;
+        var items = new List<JsonElement>();
+        for (int page = 0; page < 100; page++)
+        {
+            var pageUrl = $"{url}?start={page}&limit={pageSize}";
+            using var response = await SendWsseiWithRetryAsync(() => new HttpRequestMessage(HttpMethod.Get, pageUrl), unidade, ct).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or (HttpStatusCode)422)
+                throw new SeiException(SeiErrorCode.AcessoNegado);
+            if (!response.IsSuccessStatusCode)
+                throw new SeiException(SeiErrorCode.Indisponivel);
+
+            JsonDocument doc;
+            try
+            {
+                doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
+            }
+            catch (JsonException)
+            {
+                throw new SeiException(SeiErrorCode.RespostaInvalida);
+            }
+
+            using (doc)
+            {
+                ValidateWsseiResponse(doc.RootElement, isSearch: false);
+                // Sem resultado, o WSSEI omite "data".
+                if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+                    break;
+
+                int count = 0;
+                foreach (var item in data.EnumerateArray())
+                {
+                    items.Add(item.Clone());
+                    count++;
+                }
+
+                int? total = doc.RootElement.TryGetProperty("total", out var t) ? ReadInt32(t) : null;
+                if (count < pageSize || (total is int max && items.Count >= max))
+                    break;
+            }
+        }
+        return items;
+    }
+
+    private static string? ReadText(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String or JsonValueKind.Number
+            ? value.ToString()
+            : null;
+
     public Task<LightProcessSummary> GetLightSummaryAsync(
         string idProcedimento,
         string unidade,
@@ -962,9 +1056,12 @@ public sealed class SeiClient : ISeiClient
                 ValidateWsseiResponse(doc.RootElement, isSearch: false);
                 var root = doc.RootElement;
                 var target = root.TryGetProperty("data", out var dProp) && dProp.ValueKind == JsonValueKind.Object ? dProp : root;
+                // WSSEI devolve os campos do processo em data.atributos.
+                if (target.TryGetProperty("atributos", out var attrProp) && attrProp.ValueKind == JsonValueKind.Object) target = attrProp;
 
                 if (target.TryGetProperty("protocoloFormatado", out var pP)) protocolo = pP.GetString() ?? protocolo;
                 else if (target.TryGetProperty("protocoloFormatadoProcedimento", out var pP2)) protocolo = pP2.GetString() ?? protocolo;
+                else if (target.TryGetProperty("numero", out var pP3)) protocolo = pP3.GetString() ?? protocolo;
 
                 if (target.TryGetProperty("descricao", out var dP)) desc = dP.GetString();
                 if (target.TryGetProperty("tipoProcesso", out var tP)) tipo = tP.GetString();

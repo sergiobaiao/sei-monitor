@@ -433,30 +433,31 @@
             <TabItem x:Name="TabSettings" Header="⚙️ Configurações" FontSize="13" FontWeight="SemiBold">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
                     <StackPanel MaxWidth="900" HorizontalAlignment="Left">
-                        <!-- Card 1: Endpoints SEI -->
+                        <!-- Card 1: Credenciais Windows Credential Manager -->
                         <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
                             <StackPanel>
-                                <TextBlock Text="🌐 Conexão e Endpoints do SEI" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Fg}" Margin="0,0,0,10"/>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="🔒 Credenciais de Acesso (Cofre Nativo do Windows)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
+                                    <Border Background="{DynamicResource Bg3}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Right">
+                                        <TextBlock x:Name="TxtCredStatus" Text="Verificando cofre..." FontSize="10" Foreground="{DynamicResource FgMuted}"/>
+                                    </Border>
+                                </DockPanel>
+                                <TextBlock Text="As credenciais são armazenadas com segurança pelo Windows Credential Manager (Advapi32.dll) e nunca em texto puro ou banco local." FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,0,0,10"/>
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                        <TextBlock Text="Endpoint WSSEI v2" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                        <TextBox x:Name="TxtCfgWsseiUrl" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
+                                        <TextBlock Text="Usuário SEI:" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
+                                        <TextBox x:Name="TxtCfgUsuario" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                        <TextBlock Text="Endpoint SEAD" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                        <TextBox x:Name="TxtCfgSeadUrl" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
+                                        <TextBlock Text="Senha SEI:" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
+                                        <PasswordBox x:Name="PassCfgSenha" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="Ordem das APIs (primária / fallback)" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="CmbCfgPrimaryApi" SelectedValuePath="Tag" Height="28" Margin="0,0,0,10">
-                                    <ComboBoxItem Content="WSSEI v2 / SEAD" Tag="WSSEI"/>
-                                    <ComboBoxItem Content="SEAD / WSSEI v2" Tag="SEAD"/>
-                                </ComboBox>
-                                <Grid>
+                                <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="2*"/>
                                         <ColumnDefinition Width="*"/>
@@ -503,37 +504,36 @@
                                                   BorderBrush="{DynamicResource BorderBrush}"/>
                                     </StackPanel>
                                 </Grid>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="💾 Salvar no Windows Credential Manager" Style="{StaticResource PrimaryButtonStyle}" Click="OnSaveCredentialsClick" Margin="0,0,8,0"/>
+                                    <Button Content="🗑️ Remover do Cofre" Style="{StaticResource SecondaryButtonStyle}" Click="OnDeleteCredentialsClick"/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- Card 2: Credenciais Windows Credential Manager -->
+                        <!-- Card 2: Conexão e Endpoints do SEI -->
                         <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,10">
-                                    <TextBlock Text="🔒 Credenciais de Acesso (Cofre Nativo do Windows)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <Border Background="{DynamicResource Bg3}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Right">
-                                        <TextBlock x:Name="TxtCredStatus" Text="Verificando cofre..." FontSize="10" Foreground="{DynamicResource FgMuted}"/>
-                                    </Border>
-                                </DockPanel>
-                                <TextBlock Text="As credenciais são armazenadas com segurança pelo Windows Credential Manager (Advapi32.dll) e nunca em texto puro ou banco local." FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,0,0,10"/>
+                                <TextBlock Text="🌐 Conexão e Endpoints do SEI" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Fg}" Margin="0,0,0,10"/>
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                        <TextBlock Text="Usuário SEI:" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                        <TextBox x:Name="TxtCfgUsuario" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
+                                        <TextBlock Text="Endpoint WSSEI v2" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
+                                        <TextBox x:Name="TxtCfgWsseiUrl" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                        <TextBlock Text="Senha SEI:" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                        <PasswordBox x:Name="PassCfgSenha" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
+                                        <TextBlock Text="Endpoint SEAD" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
+                                        <TextBox x:Name="TxtCfgSeadUrl" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
                                     </StackPanel>
                                 </Grid>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="💾 Salvar no Windows Credential Manager" Style="{StaticResource PrimaryButtonStyle}" Click="OnSaveCredentialsClick" Margin="0,0,8,0"/>
-                                    <Button Content="🗑️ Remover do Cofre" Style="{StaticResource SecondaryButtonStyle}" Click="OnDeleteCredentialsClick"/>
-                                </StackPanel>
+                                <TextBlock Text="Ordem das APIs (primária / fallback)" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="CmbCfgPrimaryApi" SelectedValuePath="Tag" Height="28">
+                                    <ComboBoxItem Content="WSSEI v2 / SEAD" Tag="WSSEI"/>
+                                    <ComboBoxItem Content="SEAD / WSSEI v2" Tag="SEAD"/>
+                                </ComboBox>
                             </StackPanel>
                         </Border>
 

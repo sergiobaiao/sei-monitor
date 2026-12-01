@@ -642,4 +642,51 @@ public class SeiClientTests
         Assert.Equal(0, result.Total);
         Assert.Empty(result.Items);
     }
+
+    [Fact]
+    public async Task GetProcessDetailsAsync_ReadsWsseiAtributos()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/processo/30246000", HttpStatusCode.OK, """
+            {"sucesso":true,"data":{"id":"30246000","atributos":{"idProcedimento":"30246000","numero":"00002.004567/2026-11",
+             "tipoProcesso":"Pessoal: Férias","descricao":"Solicitação de férias","unidade":{"idUnidade":"1","sigla":"GINFO"},
+             "status":{"nivelAcessoGlobal":"1"}}}}
+            """);
+        handler.SetupResponse("/documento/listar/30246000", HttpStatusCode.OK, """{"sucesso":true,"total":0}""");
+        handler.SetupResponse("/atividade/listar", HttpStatusCode.OK, """{"sucesso":true,"total":0}""");
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var detail = await client.GetProcessDetailsAsync("30246000", "110000001");
+
+        Assert.Equal("00002.004567/2026-11", detail.ProtocoloFormatado);
+        Assert.Equal("Pessoal: Férias", detail.TipoProcesso);
+        Assert.Equal("Solicitação de férias", detail.Descricao);
+        Assert.Equal("GINFO", detail.UnidadeSigla);
+    }
+
+    [Fact]
+    public async Task ListAcompanhamentosAsync_ReadsUserListingAndGroups()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/processo/listar/meus/acompanhamentos", HttpStatusCode.OK, """
+            {"sucesso":true,"total":2,"data":[
+              {"id":"100","atributos":{"idProcedimento":"100","numero":"00002.000100/2026-00","tipoProcesso":"Licitação","descricao":"Contrato","unidade":{"sigla":"GINFO"}}},
+              {"id":200,"atributos":{"idProcedimento":200,"numero":"00002.000200/2026-00"}}]}
+            """);
+        handler.SetupResponse("/acompanhamentoespecial/listar", HttpStatusCode.OK, """
+            {"sucesso":true,"total":1,"data":[{"idAcompanhamento":5,"idGrupoAcompanhamento":7,"nomeGrupoAcompanhamento":"Contratos","protocoloFormatado":"00002.000100/2026-00"}]}
+            """);
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var items = await client.ListAcompanhamentosAsync("110000001");
+
+        Assert.Equal(2, items.Count);
+        Assert.Equal(("100", "00002.000100/2026-00", "Licitação", "Contrato"), (items[0].Process.IdProcedimento, items[0].Process.ProtocoloFormatado, items[0].Process.TipoProcesso, items[0].Process.Descricao));
+        Assert.Equal(("7", "Contratos"), (items[0].GrupoId, items[0].GrupoNome));
+        Assert.Equal("200", items[1].Process.IdProcedimento);
+        Assert.Null(items[1].GrupoId);
+        Assert.Contains(handler.RequestsReceived, r => r.RequestUri!.Query.Contains("start=0") && r.RequestUri.Query.Contains("limit=100"));
+    }
 }

@@ -101,8 +101,13 @@ public partial class App : Application
             }
         };
 
-        // 7. Avalia inicialização minimizada
-        if (_config.StartMinimized)
+        // 7. Primeira execução (sem credencial no cofre): abre direto em Configurações
+        if (string.IsNullOrEmpty(CredentialStore.LoadCredential().password))
+        {
+            OpenSettingsTab();
+        }
+        // Avalia inicialização minimizada
+        else if (_config.StartMinimized)
         {
             _trayManager.ShowBalloon("SEI Monitor", "Monitor iniciado em segundo plano na bandeja do sistema.");
         }
@@ -111,9 +116,26 @@ public partial class App : Application
             _mainWindow.Show();
         }
 
-        // 8. Inicia loop periódico de polling em background
+        // 8. Toast persistente para qualquer movimentação em processo de Acompanhamento Especial
+        _poller.ProcessChanged += e =>
+        {
+            if (e.Process.Origem is "ACOMPANHAMENTO" or "AMBOS" &&
+                e.Type is UpdateType.NewDocument or UpdateType.NewActivity)
+            {
+                var headline = e.Type == UpdateType.NewDocument ? "📌 Acompanhamento Especial · novo documento" : "📌 Acompanhamento Especial · nova movimentação";
+                Dispatcher.BeginInvoke(() => ToastWindow.Notify(e.Process, headline, OpenProcessFromToast));
+            }
+        };
+
+        // 9. Inicia loop periódico de polling em background
         _ = _poller.StartAsync();
         _ = _mainWindow.CheckForUpdatesAsync();
+    }
+
+    private void OpenProcessFromToast(MonitoredProcess process)
+    {
+        RestoreAndFocusMainWindow();
+        _mainWindow?.OpenDetailWindow(process);
     }
 
     public void RestoreAndFocusMainWindow()
