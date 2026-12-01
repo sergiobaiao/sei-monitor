@@ -651,10 +651,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
                     (p.TipoProcesso != null && p.TipoProcesso.Contains(query, StringComparison.OrdinalIgnoreCase)));
             }
 
-            DisplayedInboxProcesses.Clear();
-            foreach (var proc in filtered)
+            var items = filtered.Select(p => new ProcessItemViewModel(p)).ToList();
+            lock (_listsLock)
             {
-                DisplayedInboxProcesses.Add(new ProcessItemViewModel(proc));
+                DisplayedInboxProcesses.Clear();
+                foreach (var item in items)
+                    DisplayedInboxProcesses.Add(item);
             }
         }
         catch
@@ -670,10 +672,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             var filterGroup = string.IsNullOrWhiteSpace(SelectedMonitoringGroupId) ? null : SelectedMonitoringGroupId;
             var processes = _db.ListMonitoredProcesses(origem: "ACOMPANHAMENTO", idGrupo: filterGroup);
 
-            DisplayedMonitoringProcesses.Clear();
-            foreach (var proc in processes)
+            lock (_listsLock)
             {
-                DisplayedMonitoringProcesses.Add(new ProcessItemViewModel(proc));
+                DisplayedMonitoringProcesses.Clear();
+                foreach (var proc in processes)
+                    DisplayedMonitoringProcesses.Add(new ProcessItemViewModel(proc));
             }
         }
         catch
@@ -734,17 +737,25 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    // Poller e UI podem chegar de threads diferentes: reconstrução e snapshot das listas exibidas sob o mesmo lock.
+    private readonly object _listsLock = new();
+
+    private List<ProcessItemViewModel> Snapshot(IEnumerable<ProcessItemViewModel> items)
+    {
+        lock (_listsLock) return items.ToList();
+    }
+
     public void MarkAsRead(string? processId)
     {
         if (string.IsNullOrWhiteSpace(processId)) return;
         _db.SetLocalReadStatus(processId, true);
 
-        foreach (var item in DisplayedInboxProcesses.ToList().Where(p => p != null && p.Id == processId))
+        foreach (var item in Snapshot(DisplayedInboxProcesses).Where(p => p != null && p.Id == processId))
         {
             if (item != null) item.IsReadLocally = true;
         }
 
-        foreach (var item in DisplayedMonitoringProcesses.ToList().Where(p => p != null && p.Id == processId))
+        foreach (var item in Snapshot(DisplayedMonitoringProcesses).Where(p => p != null && p.Id == processId))
         {
             if (item != null) item.IsReadLocally = true;
         }
@@ -754,7 +765,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public void MarkAllAsRead()
     {
-        foreach (var item in DisplayedInboxProcesses.ToList().Where(p => p != null && !p.IsReadLocally))
+        foreach (var item in Snapshot(DisplayedInboxProcesses).Where(p => p != null && !p.IsReadLocally))
         {
             if (item != null)
             {
