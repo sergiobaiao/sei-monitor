@@ -776,4 +776,21 @@ public class SeiPollerTests : IDisposable
         Assert.NotNull(_db.GetMonitoredProcess("500"));
         Assert.Contains(_client.LightSummaryCalls, c => c.Id == "500");
     }
+
+    [Fact]
+    public async Task CancelSync_StopsRunningCycle_WithoutThrowing()
+    {
+        _client.SearchResult = new ProcessListResult(2, new List<SeiProcessItem>
+        {
+            new("600", "00002.000600/2026-00", null, null, null, null, null),
+            new("601", "00002.000601/2026-00", null, null, null, null, null)
+        });
+        _client.OnLightSummaryAsync = (_, ct) => { _poller.CancelSync(); ct.ThrowIfCancellationRequested(); return Task.CompletedTask; };
+
+        var result = await _poller.PollOnceAsync();
+
+        Assert.False(result.Success);
+        Assert.Single(_client.LightSummaryCalls);
+        Assert.Null(_db.GetMonitoredProcess("600"));
+    }
 }

@@ -25,6 +25,7 @@ public sealed class SeiPoller : ISeiPoller
     private CancellationTokenSource? _cts;
     private Task? _backgroundTask;
     private volatile bool _isRunning;
+    private volatile CancellationTokenSource? _runCts;
     private bool _disposed;
 
     public bool IsRunning => _isRunning;
@@ -175,6 +176,11 @@ public sealed class SeiPoller : ISeiPoller
     public async Task<SyncResult> PollOnceAsync(CancellationToken ct = default)
     {
         await _syncLock.WaitAsync(ct).ConfigureAwait(false);
+        // CancelSync interrompe só o ciclo em andamento; o loop periódico segue no próximo tick.
+        var callerCt = ct;
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _runCts = run;
+        ct = run.Token;
         try
         {
             SyncStatusChanged?.Invoke(true, "Sincronizando com o SEI...");
@@ -534,6 +540,14 @@ public sealed class SeiPoller : ISeiPoller
 
             return result;
         }
+        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        {
+            _db.Log("INFO", "Sincronização interrompida pelo usuário.");
+            var stopped = new SyncResult(errorsCount: 0, success: false, errorMessage: "Sincronização interrompida pelo usuário");
+            LastSyncResult = stopped;
+            SyncStatusChanged?.Invoke(false, "Sincronização interrompida");
+            return stopped;
+        }
         catch (OperationCanceledException)
         {
             SyncStatusChanged?.Invoke(false, "Sincronização cancelada");
@@ -557,8 +571,16 @@ public sealed class SeiPoller : ISeiPoller
         }
         finally
         {
+            _runCts = null;
             _syncLock.Release();
         }
+    }
+
+    /// <summary>Interrompe a sincronização em andamento, se houver.</summary>
+    public void CancelSync()
+    {
+        try { _runCts?.Cancel(); }
+        catch (ObjectDisposedException) { }
     }
 
     public void Dispose()

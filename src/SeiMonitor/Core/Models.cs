@@ -370,5 +370,6 @@ public interface ISeiPoller : IDisposable, IAsyncDisposable
     Task StopAsync(CancellationToken ct = default);
     Task<SyncResult> PollOnceAsync(CancellationToken ct = default);
     Task<SyncResult> SyncNowAsync(CancellationToken ct = default);
+    void CancelSync() { }
 }
 

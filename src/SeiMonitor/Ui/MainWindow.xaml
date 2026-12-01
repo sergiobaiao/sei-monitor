@@ -222,6 +222,8 @@
                                FontSize="11" Foreground="{DynamicResource FgMuted}" VerticalAlignment="Center" Margin="0,0,14,0"/>
                     <Button x:Name="BtnGlobalSync" Content="🔄 Sincronizar Agora"
                             Style="{StaticResource PrimaryButtonStyle}" Click="OnGlobalSyncClick" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnStopSync" Content="⏹ Parar Sincronização" IsEnabled="False"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="OnStopSyncClick" Margin="0,0,8,0"/>
                     <Button x:Name="BtnOpenSeiPortal" Content="🌐 Abrir SEI"
                             Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenSeiPortalClick"/>
                 </StackPanel>
@@ -668,10 +670,16 @@
 
         <!-- 3. Barra de Status Inferior -->
         <Border Grid.Row="2" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="14,0">
-            <DockPanel VerticalAlignment="Center">
-                <TextBlock x:Name="TxtBottomStatus" Text="SEI Monitor Operacional" FontSize="11" Foreground="{DynamicResource FgDim}"/>
-                <TextBlock x:Name="TxtProcessCountStatus" Text="0 processos carregados" FontSize="11" Foreground="{DynamicResource FgDim}" HorizontalAlignment="Right"/>
-            </DockPanel>
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtBottomStatus" Text="SEI Monitor Operacional" FontSize="11" Foreground="{DynamicResource FgDim}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="TxtProcessCountStatus" Grid.Column="1" Text="0 processos carregados" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="12,0"/>
+                <TextBlock x:Name="TxtAppVersion" Grid.Column="2" FontSize="11" Foreground="{DynamicResource FgDim}" HorizontalAlignment="Right"/>
+            </Grid>
         </Border>
     </Grid>
 </Window>

@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         _viewModel = new MainWindowViewModel(_config, _db, _poller, _dispatcher, _client);
 
         InitializeComponent();
+        TxtAppVersion.Text = $"v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
 
         // Aplica o tema configurado
         Theme.Apply(Application.Current?.Resources ?? Resources, _config.Theme);
@@ -720,6 +721,7 @@ public partial class MainWindow : Window
         _dispatcher.BeginInvoke(() =>
         {
             BtnGlobalSync.IsEnabled = !isSyncing;
+            BtnStopSync.IsEnabled = isSyncing;
             TxtBottomStatus.Text = isSyncing ? (message ?? "Sincronizando...") : "SEI Monitor Operacional";
         });
     }
@@ -735,6 +737,12 @@ public partial class MainWindow : Window
         {
             BtnGlobalSync.IsEnabled = true;
         }
+    }
+
+    private void OnStopSyncClick(object sender, RoutedEventArgs e)
+    {
+        BtnStopSync.IsEnabled = false;
+        _poller.CancelSync();
     }
 
     private void OnOpenSeiPortalClick(object sender, RoutedEventArgs e)
