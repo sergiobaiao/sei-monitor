@@ -20,6 +20,19 @@ public static class Theme
     public static SolidColorBrush Brush(string hex) =>
         new((Color)ColorConverter.ConvertFromString(hex));
 
+    public static string ReadTaskbarTheme()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("SystemUsesLightTheme") is 1 ? "Light" : "Dark";
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return "Dark";
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     public static Color ReadAccent()
     {

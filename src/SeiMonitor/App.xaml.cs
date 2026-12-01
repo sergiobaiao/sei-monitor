@@ -113,6 +113,7 @@ public partial class App : Application
 
         // 8. Inicia loop periódico de polling em background
         _ = _poller.StartAsync();
+        _ = _mainWindow.CheckForUpdatesAsync();
     }
 
     public void RestoreAndFocusMainWindow()
@@ -192,7 +193,7 @@ public partial class App : Application
         _mainWindow?.SelectSettingsTab();
     }
 
-    private void ExitApplication()
+    internal void ExitApplication()
     {
         _isExplicitExit = true;
 

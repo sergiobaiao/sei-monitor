@@ -463,6 +463,28 @@ public class SeiClientTests
         Assert.Equal(protocolo, detail.ProtocoloFormatado);
     }
 
+    [Theory]
+    [InlineData("WSSEI")]
+    [InlineData("SEAD")]
+    public async Task SearchProcesses_AcceptsTotalAsText(string primary)
+    {
+        _config.PrimaryApi = primary;
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, """{"data":{"token":"wssei_token"}}""");
+        handler.SetupResponse("/usuarios/login", HttpStatusCode.OK, """{"Token":"sead_token"}""");
+        handler.SetupResponse("/processo/pesquisar", HttpStatusCode.OK, """
+            {"sucesso":true,"total":"17","data":[{"idProcedimento":"123","protocoloFormatado":"00001.000123/2026-00"}]}
+            """);
+        handler.SetupResponse("/procedimentos", HttpStatusCode.OK, """
+            {"Info":{"TotalItens":"17"},"Procedimentos":[{"IdProcedimento":"123","ProcedimentoFormatado":"00001.000123/2026-00"}]}
+            """);
+
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+        var result = await client.SearchProcessesAsync("110000001");
+        Assert.Equal(17, result.Total);
+        Assert.Equal("123", Assert.Single(result.Items).IdProcedimento);
+    }
+
     [Fact]
     public async Task T09_BothWsseiAndSeadFail_BubblesWsseiPrimaryError()
     {
@@ -482,7 +504,7 @@ public class SeiClientTests
         var handler = new MockHttpMessageHandler();
         handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
 
-        handler.SetupResponse("/documento/listar/123", HttpStatusCode.OK, "{\"sucesso\": true, \"total\": 15, \"data\": []}");
+        handler.SetupResponse("/documento/listar/123", HttpStatusCode.OK, """{"sucesso":true,"total":"15","data":[]}""");
         handler.SetupResponse("/atividade/listar", HttpStatusCode.OK, """
         {
             "sucesso": true,
@@ -490,10 +512,12 @@ public class SeiClientTests
             "data": [
                 {
                     "id": "1",
-                    "data": "29/10/2026",
-                    "hora": "14:30:00",
-                    "descricao": "Processo recebido na unidade",
-                    "usuario": "servidor.colega"
+                    "atributos": {
+                        "data": "29/10/2026",
+                        "hora": "14:30:00",
+                        "informacao": "Processo recebido na unidade",
+                        "usuario": "servidor.colega"
+                    }
                 }
             ]
         }
@@ -532,7 +556,7 @@ public class SeiClientTests
                 "descricao": "Processo Detalhado",
                 "tipoProcesso": "Aquisição",
                 "unidade": { "sigla": "GINFO" },
-                "status": { "nivelAcessoGlobal": 0 },
+                "status": { "nivelAcessoGlobal": "0" },
                 "dadosAbertura": { "unidades": ["GINFO", "DTI"] }
             }
         }
@@ -563,6 +587,16 @@ public class SeiClientTests
             "total": 1,
             "data": [
                 {
+                    "id": 101,
+                    "atributos": {
+                        "data": "30/10/2026",
+                        "hora": "08:00:00",
+                        "informacao": "Despacho <b>recebido</b>",
+                        "unidade": "GINFO",
+                        "usuario": "servidor.colega"
+                    }
+                },
+                {
                     "id": "at1",
                     "data": "29/10/2026",
                     "hora": "10:00:00",
@@ -587,7 +621,9 @@ public class SeiClientTests
         Assert.Equal(0, detail.NivelAcessoGlobal);
         Assert.Equal(2, detail.UnidadesAbertas.Count);
         Assert.Single(detail.Documentos);
-        Assert.Single(detail.Atividades);
+        Assert.Collection(detail.Atividades,
+            activity => Assert.Equal(new SeiActivityItem("101", "30/10/2026", "08:00:00", "Despacho <b>recebido</b>", "GINFO", "servidor.colega"), activity),
+            activity => Assert.Equal(new SeiActivityItem("at1", "29/10/2026", "10:00:00", "Despacho emitido", "GINFO", "victor.lima"), activity));
     }
 
     [Fact]

@@ -583,6 +583,9 @@ public class UiMilestone4Tests : IDisposable
 
             var widget = new TaskbarWidgetWindow(_config, _mockPoller, _db, _mockShell, _dispatcher);
             Assert.NotNull(widget.ViewModel);
+            var taskbarTheme = Theme.ReadTaskbarTheme();
+            Assert.Equal(Theme.Brush(taskbarTheme == "Light" ? "#0f172a" : "#f4f4f5").Color,
+                ((SolidColorBrush)widget.Resources["Fg"]).Color);
             widget.Reposition();
             Assert.True(widget.Left > 0);
             Assert.True(widget.Top > 0);

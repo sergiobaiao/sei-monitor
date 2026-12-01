@@ -96,7 +96,7 @@ public class AsyncRelayCommand : ICommand
 public enum MainTab
 {
     Overview = 0,
-    Inbox = 1,
+    RecentMovements = 1,
     SpecialMonitoring = 2,
     Settings = 3,
     Logs = 4
@@ -240,7 +240,7 @@ public sealed class ActivityItemViewModel
         Id = act.Id;
         Data = act.Data;
         Hora = act.Hora;
-        Descricao = act.Descricao;
+        Descricao = TextAnalyzer.ToDisplayText(act.Descricao);
         Unidade = act.Unidade;
         Usuario = act.Usuario;
 
@@ -325,6 +325,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private readonly ISeiPoller _poller;
     private readonly IUiDispatcher _dispatcher;
     private readonly ISeiClient? _client;
+    private readonly string _credentialTarget;
 
     private MainTab _selectedTab = MainTab.Overview;
     private ProcessFilterMode _selectedFilter = ProcessFilterMode.All;
@@ -395,12 +396,24 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         ISeiPoller poller,
         IUiDispatcher? dispatcher = null,
         ISeiClient? client = null)
+        : this(config, db, poller, dispatcher, client, CredentialStore.DefaultTarget)
+    {
+    }
+
+    internal MainWindowViewModel(
+        Config config,
+        Database db,
+        ISeiPoller poller,
+        IUiDispatcher? dispatcher,
+        ISeiClient? client,
+        string credentialTarget)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _poller = poller ?? throw new ArgumentNullException(nameof(poller));
         _dispatcher = dispatcher ?? new ImmediateDispatcher();
         _client = client;
+        _credentialTarget = credentialTarget;
 
         SyncNowCommand = new AsyncRelayCommand(SyncNowAsync);
         MarkAsReadCommand = new RelayCommand(p => MarkAsRead(p as string));
@@ -564,7 +577,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     {
         try
         {
-            var (user, pass) = CredentialStore.LoadCredential();
+            var (user, pass) = CredentialStore.LoadCredential(_credentialTarget);
             if (!string.IsNullOrEmpty(pass))
             {
                 HasSavedCredentials = true;
@@ -819,7 +832,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
             if (!string.IsNullOrWhiteSpace(InputPassword))
             {
-                CredentialStore.SaveCredential(CredentialStore.DefaultTarget, SeiWsseiUsuario, InputPassword);
+                if (!CredentialStore.SaveCredential(_credentialTarget, SeiWsseiUsuario, InputPassword))
+                    throw new InvalidOperationException("Falha ao salvar credencial no cofre do Windows.");
                 InputPassword = string.Empty;
                 CheckSavedCredentials();
             }
@@ -837,7 +851,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     {
         try
         {
-            CredentialStore.DeleteCredential(CredentialStore.DefaultTarget);
+            CredentialStore.DeleteCredential(_credentialTarget);
             HasSavedCredentials = false;
             CredentialPasswordMasked = string.Empty;
             ConfigStatusMessage = "Credenciais removidas do cofre do Windows.";
@@ -1082,7 +1096,7 @@ public sealed class DetailWindowViewModel : INotifyPropertyChanged
                         {
                             Id = act.Id,
                             DataHora = dtStr,
-                            Descricao = act.Descricao,
+                            Descricao = actVm.Descricao,
                             Unidade = act.Unidade ?? "",
                             Usuario = act.Usuario ?? "",
                             IsOpenedByThirdParty = actVm.IsThirdPartyWithoutDespacho

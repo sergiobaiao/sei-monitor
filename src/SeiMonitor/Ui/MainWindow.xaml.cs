@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,7 +18,7 @@ namespace SeiMonitor.Ui;
 
 /// <summary>
 /// Painel central de controle do SEI Monitor.
-/// Coordena as 5 abas operacionais (Visão Geral, Caixa de Entrada GINFO, Acompanhamento Especial, Configurações, Logs),
+/// Coordena as abas operacionais (Visão Geral, Movimentações Recentes, Acompanhamento Especial, Configurações, Logs),
 /// integrações com SQLite e acionamento da janela de detalhes (DetailWindow).
 /// </summary>
 public partial class MainWindow : Window
@@ -138,7 +139,7 @@ public partial class MainWindow : Window
     // ==========================================
     private void RefreshOverview()
     {
-        if (TxtCardMonitored == null || _allProcesses == null) return;
+        if (TxtCardMonitored == null || ListRecentProcesses == null || _allProcesses == null) return;
 
         int countMonitored = _allProcesses.Count;
         int countNew = _allProcesses.Count(p => !p.IsReadLocally);
@@ -150,15 +151,16 @@ public partial class MainWindow : Window
         TxtCardDestined.Text = countDestined.ToString();
         TxtCardAttention.Text = countAttention.ToString();
 
-        var recent = _allProcesses
+        ListRecentProcesses.ItemsSource = _allProcesses
             .OrderByDescending(p => p.UltimaAtividadeData)
             .Take(12)
             .ToList();
-
-        ListRecentProcesses.ItemsSource = recent;
     }
 
-    private void OnRecentItemClick(object sender, MouseButtonEventArgs e)
+    private static bool IsInboxProcess(MonitoredProcess process) =>
+        process.Origem is "CAIXA_ENTRADA" or "AMBOS";
+
+    private void OnProcessCardClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.DataContext is MonitoredProcess proc)
         {
@@ -166,20 +168,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnGoToInboxClick(object sender, RoutedEventArgs e)
-    {
-        MainTabs.SelectedItem = TabInbox;
-    }
-
     // ==========================================
-    // 2. Aba Caixa de Entrada GINFO
+    // 2. Caixa de Entrada na Visão Geral
     // ==========================================
     private void RefreshInbox()
     {
-        if (DgInboxProcesses == null || _allProcesses == null) return;
+        if (ListOverviewInbox == null || TxtOverviewInboxEmpty == null || _allProcesses == null) return;
 
         var filter = TxtSearchInbox?.Text?.Trim() ?? "";
-        IEnumerable<MonitoredProcess> query = _allProcesses;
+        IEnumerable<MonitoredProcess> query = _allProcesses.Where(IsInboxProcess);
 
         if (RbFilterDestined?.IsChecked == true)
             query = query.Where(p => p.DestinadoAoUsuario);
@@ -191,15 +188,18 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(filter))
         {
             query = query.Where(p =>
-                (p.ProtocoloFormatado != null && p.ProtocoloFormatado.Contains(filter, StringComparison.OrdinalIgnoreCase)) ||
-                (p.TipoProcesso != null && p.TipoProcesso.Contains(filter, StringComparison.OrdinalIgnoreCase)) ||
-                (p.Descricao != null && p.Descricao.Contains(filter, StringComparison.OrdinalIgnoreCase)) ||
-                (p.UltimaAtividadeDesc != null && p.UltimaAtividadeDesc.Contains(filter, StringComparison.OrdinalIgnoreCase)) ||
-                (p.UltimoUsuarioNome != null && p.UltimoUsuarioNome.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                p.ProtocoloFormatado?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true ||
+                TextAnalyzer.ToDisplayText(p.TipoProcesso).Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                TextAnalyzer.ToDisplayText(p.Descricao).Contains(filter, StringComparison.OrdinalIgnoreCase)
             );
         }
 
-        DgInboxProcesses.ItemsSource = query.ToList();
+        var inbox = query.OrderBy(p => p.ProtocoloFormatado, StringComparer.OrdinalIgnoreCase).ToList();
+        ListOverviewInbox.ItemsSource = inbox;
+        TxtOverviewInboxEmpty.Visibility = inbox.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TxtOverviewInboxEmpty.Text = string.IsNullOrEmpty(filter) && RbFilterAll?.IsChecked == true
+            ? "Nenhum processo na caixa de entrada."
+            : "Nenhum processo encontrado com os filtros atuais.";
     }
 
     private void OnSearchInboxTextChanged(object sender, TextChangedEventArgs e) => RefreshInbox();
@@ -372,7 +372,6 @@ public partial class MainWindow : Window
         {
             bool matchesUser = string.Equals(TxtCfgUsuario.Text, u, StringComparison.OrdinalIgnoreCase);
             TxtCredStatus.Text = matchesUser ? $"🔒 Credencial ativa para '{u}'" : "⚠️ Credencial padrão salva para outro usuário";
-            PassCfgSenha.Password = matchesUser ? p : "";
         }
         else
         {
@@ -391,18 +390,34 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool ok = CredentialStore.SaveCredential(CredentialStore.DefaultTarget, u, p);
-        if (ok)
+        if (SaveEnteredCredential())
         {
-            _config.SeiWsseiUsuario = u;
-            TxtCredStatus.Text = $"🔒 Credencial salva para '{u}'";
             _ = LoadUnitsFromSeiAsync(forceRefresh: true);
             MessageBox.Show("Credenciais salvas com segurança no Windows Credential Manager!", "Sucesso", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        else
+    }
+
+    private bool SaveEnteredCredential()
+    {
+        var password = PassCfgSenha.Password;
+        if (string.IsNullOrWhiteSpace(password)) return true;
+
+        var user = TxtCfgUsuario.Text.Trim();
+        if (string.IsNullOrWhiteSpace(user))
+        {
+            MessageBox.Show("Informe o usuário do SEI para salvar a senha.", "Validação", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        if (!CredentialStore.SaveCredential(CredentialStore.DefaultTarget, user, password))
         {
             MessageBox.Show("Falha ao salvar credencial no cofre do Windows.", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
         }
+
+        _config.SeiWsseiUsuario = user;
+        PassCfgSenha.Clear();
+        TxtCredStatus.Text = $"🔒 Credencial salva para '{user}'";
+        return true;
     }
 
     private void OnDeleteCredentialsClick(object sender, RoutedEventArgs e)
@@ -503,6 +518,9 @@ public partial class MainWindow : Window
     {
         try
         {
+            bool updatingCredential = !string.IsNullOrWhiteSpace(PassCfgSenha.Password);
+            if (!SaveEnteredCredential()) return;
+
             _config.SeiWsseiBaseUrl = TxtCfgWsseiUrl.Text.Trim();
             _config.SeiSeadBaseUrl = TxtCfgSeadUrl.Text.Trim();
             if (CmbCfgUnidade.SelectedItem is SeiUnidadeItem selectedUnit)
@@ -540,6 +558,8 @@ public partial class MainWindow : Window
                 _config.FenceTheme = fenceTheme;
 
             LoadHeaderInfo();
+            if (updatingCredential)
+                _ = LoadUnitsFromSeiAsync(forceRefresh: true);
             MessageBox.Show("Todas as configurações foram salvas com sucesso!", "Configurações", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -558,6 +578,57 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show($"Falha na comunicação com o SEI:\n{ex.Message}", "Falha no Teste", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e) => await CheckForUpdatesAsync(interactive: true);
+
+    internal async Task CheckForUpdatesAsync(bool interactive = false)
+    {
+        if (!BtnCheckUpdates.IsEnabled) return;
+        BtnCheckUpdates.IsEnabled = false;
+        bool installAccepted = false;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            var updates = new UpdateService(http);
+            var current = typeof(MainWindow).Assembly.GetName().Version!;
+            var update = await updates.CheckAsync(current);
+            if (update == null)
+            {
+                if (interactive)
+                    MessageBox.Show("Você está usando a versão mais recente.", "Atualizações", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (MessageBox.Show(
+                    $"A versão {update.Version} está disponível. Instalar agora? O monitor será fechado e reaberto pelo instalador.",
+                    "Atualização do SEI Monitor", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
+
+            installAccepted = true;
+            BtnCheckUpdates.Content = "Baixando atualização…";
+            var setup = await updates.DownloadInstallerAsync(update);
+            using var installer = Process.Start(new ProcessStartInfo(setup)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                ArgumentList = { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RestartAfterUpdate=1" }
+            }) ?? throw new InvalidOperationException("O instalador não pôde ser iniciado.");
+
+            if (Application.Current is App app)
+                app.ExitApplication();
+        }
+        catch (Exception ex)
+        {
+            _db.Log("WARN", $"Falha ao verificar ou instalar atualização: {ex.Message}");
+            if (interactive || installAccepted)
+                MessageBox.Show("A atualização falhou. Tente novamente em Configurações.", "Atualizações", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            BtnCheckUpdates.Content = "Verificar atualizações";
+            BtnCheckUpdates.IsEnabled = true;
         }
     }
 
@@ -720,7 +791,7 @@ public partial class MainWindow : Window
         if (e.Source is TabControl tc)
         {
             if (tc.SelectedItem == TabOverview) _viewModel.SelectedTab = MainTab.Overview;
-            else if (tc.SelectedItem == TabInbox) _viewModel.SelectedTab = MainTab.Inbox;
+            else if (tc.SelectedItem == TabRecent) _viewModel.SelectedTab = MainTab.RecentMovements;
             else if (tc.SelectedItem == TabSpecial) _viewModel.SelectedTab = MainTab.SpecialMonitoring;
             else if (tc.SelectedItem == TabSettings) _viewModel.SelectedTab = MainTab.Settings;
             else if (tc.SelectedItem == TabLogs) _viewModel.SelectedTab = MainTab.Logs;

@@ -29,6 +29,7 @@ public class M5ViewModelsChallengerTests : IDisposable
     private readonly Config _config;
     private readonly MockSeiPoller _mockPoller;
     private readonly ImmediateDispatcher _dispatcher;
+    private readonly string _credentialTarget = CredentialStore.BuildTarget($"teste-{Guid.NewGuid():N}");
 
     public M5ViewModelsChallengerTests()
     {
@@ -41,6 +42,7 @@ public class M5ViewModelsChallengerTests : IDisposable
 
     public void Dispose()
     {
+        CredentialStore.DeleteCredential(_credentialTarget);
         _db.Dispose();
     }
 
@@ -566,7 +568,7 @@ public class M5ViewModelsChallengerTests : IDisposable
     [Fact]
     public void Security_CredentialPassword_NeverSavedToSqliteSettings()
     {
-        using var vm = new MainWindowViewModel(_config, _db, _mockPoller, _dispatcher);
+        using var vm = new MainWindowViewModel(_config, _db, _mockPoller, _dispatcher, null, _credentialTarget);
 
         const string sensitiveSecret = "SuperP@ssw0rd_Adversarial_Secret_2026_NeverLeak!";
 
@@ -581,6 +583,7 @@ public class M5ViewModelsChallengerTests : IDisposable
         Assert.Equal(string.Empty, vm.InputPassword); // Zerada em memória
         Assert.True(vm.HasSavedCredentials);
         Assert.Equal("••••••••••••", vm.CredentialPasswordMasked);
+        Assert.Equal("servidor.teste", CredentialStore.LoadCredential(_credentialTarget).username);
 
         // 1. Inspecionar exaustivamente a tabela 'settings' no SQLite
         var allSettings = _db.GetAllSettings();
@@ -603,7 +606,7 @@ public class M5ViewModelsChallengerTests : IDisposable
     [Fact]
     public void Security_CredentialPassword_NeverWrittenToAppLogs_OnSuccessOrFailure()
     {
-        using var vm = new MainWindowViewModel(_config, _db, _mockPoller, _dispatcher);
+        using var vm = new MainWindowViewModel(_config, _db, _mockPoller, _dispatcher, null, _credentialTarget);
 
         const string sensitiveSecret = "CriticalSecret_DoNotLeak_To_Logs_#777";
 
@@ -631,7 +634,7 @@ public class M5ViewModelsChallengerTests : IDisposable
     [Fact]
     public void Security_CredentialRemoval_ClearsVaultAndMaintainsCleanState()
     {
-        using var vm = new MainWindowViewModel(_config, _db, _mockPoller, _dispatcher);
+        using var vm = new MainWindowViewModel(_config, _db, _mockPoller, _dispatcher, null, _credentialTarget);
 
         vm.SeiWsseiBaseUrl = "https://sei.pi.gov.br/api/v2";
         vm.SeiWsseiUsuario = "usuario.remover";
@@ -645,6 +648,7 @@ public class M5ViewModelsChallengerTests : IDisposable
 
         Assert.False(vm.HasSavedCredentials);
         Assert.Equal(string.Empty, vm.CredentialPasswordMasked);
+        Assert.Null(CredentialStore.LoadCredential(_credentialTarget).username);
 
         // Conferir se o banco continua limpo
         var allSettings = _db.GetAllSettings();

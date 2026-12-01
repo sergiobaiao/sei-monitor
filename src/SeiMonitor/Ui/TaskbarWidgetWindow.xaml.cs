@@ -33,6 +33,7 @@ public partial class TaskbarWidgetWindow : Window
 
     private AnimationClock? _currentClock;
     private TaskbarFlyoutWindow? _flyout;
+    private string? _taskbarTheme;
     private bool _isMouseOver;
     private IntPtr _hwnd = IntPtr.Zero;
 
@@ -59,7 +60,12 @@ public partial class TaskbarWidgetWindow : Window
 
         // Timer de 500ms para manter o widget embutido na taskbar e impedir que o Explorer expanda os botões por baixo
         _repositionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        _repositionTimer.Tick += (_, _) => Reposition();
+        _repositionTimer.Tick += (_, _) =>
+        {
+            Reposition();
+            RefreshTaskbarTheme();
+        };
+        RefreshTaskbarTheme();
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
@@ -85,6 +91,17 @@ public partial class TaskbarWidgetWindow : Window
         Reposition();
         _repositionTimer.Start();
         UpdateSummariesFromDb();
+    }
+
+    private void RefreshTaskbarTheme()
+    {
+        var theme = Theme.ReadTaskbarTheme();
+        if (_taskbarTheme == theme) return;
+
+        _taskbarTheme = theme;
+        Theme.Apply(Resources, theme);
+        if (_flyout != null)
+            Theme.Apply(_flyout.Resources, theme);
     }
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -303,6 +320,7 @@ public partial class TaskbarWidgetWindow : Window
         if (_flyout == null)
         {
             _flyout = new TaskbarFlyoutWindow(_config, _poller, _db, _shell, _uiDispatcher);
+            Theme.Apply(_flyout.Resources, _taskbarTheme ?? Theme.ReadTaskbarTheme());
         }
 
         if (_flyout.IsVisible)

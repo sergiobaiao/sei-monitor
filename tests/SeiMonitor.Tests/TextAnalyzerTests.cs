@@ -8,6 +8,15 @@ namespace SeiMonitor.Tests;
 
 public class TextAnalyzerTests
 {
+    [Theory]
+    [InlineData("Enviado para <a href=\"javascript:void(0);\" title=\"destino@exemplo.org\">Gerência &amp; Apoio</a>", "Enviado para Gerência & Apoio")]
+    [InlineData("Bloco retornado para <a href=\"javascript:void(0);\" title=\"Gerência", "Bloco retornado para")]
+    [InlineData("Abertura &lt;b&gt;confirmada&lt;/b&gt;<script>ignorar()</script>", "Abertura confirmada")]
+    public void ToDisplayText_RemovesMarkupAndPreservesVisibleText(string html, string expected)
+    {
+        Assert.Equal(expected, TextAnalyzer.ToDisplayText(html));
+    }
+
     // =========================================================================
     // 1. Testes da Heurística AbertoPorTerceiro
     // =========================================================================

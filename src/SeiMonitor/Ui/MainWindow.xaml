@@ -16,6 +16,41 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
+        <DataTemplate x:Key="ActivityCardTemplate">
+            <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                    CornerRadius="8" Padding="12" Margin="0,0,0,8" Cursor="Hand" MouseLeftButtonUp="OnProcessCardClick">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="📋" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center"/>
+
+                    <StackPanel Grid.Column="1">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding ProtocoloFormatado}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource Fg}"/>
+                            <Border Background="{DynamicResource PillDestinedBrush}" CornerRadius="4" Padding="4,1" Margin="8,0,0,0"
+                                    Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="🎯 PARA VOCÊ" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            </Border>
+                            <Border Background="{DynamicResource PillAttentionBrush}" CornerRadius="4" Padding="4,1" Margin="4,0,0,0"
+                                    Visibility="{Binding AbertoPorTerceiro, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="⚠️ ABERTO POR COLEGA" FontSize="9" FontWeight="Bold" Foreground="#000000"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding UltimaAtividadeExibida}" FontSize="12" Foreground="{DynamicResource FgMuted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding UltimaAtividadeData}" FontSize="11" Foreground="{DynamicResource FgDim}" HorizontalAlignment="Right"/>
+                        <TextBlock Text="{Binding UltimoUsuarioNome}" FontSize="10" Foreground="{DynamicResource FgMuted}" HorizontalAlignment="Right"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
         <!-- Estilos de Botão Fluent -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
@@ -100,6 +135,53 @@
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         </Style>
+
+        <DataTemplate x:Key="InboxProcessCardTemplate">
+            <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                    CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="📋" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Cursor="Hand" MouseLeftButtonUp="OnProcessCardClick">
+                        <WrapPanel>
+                            <TextBlock Text="{Binding ProtocoloFormatado}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource Fg}"/>
+                            <TextBlock Text="{Binding TipoProcessoExibido}" FontSize="12" Foreground="{DynamicResource FgMuted}" Margin="8,0,0,0"/>
+                            <TextBlock Text="🎯 Para você" FontSize="11" Foreground="{DynamicResource PillDestinedBrush}" Margin="8,0,0,0"
+                                       Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Text="⚠️ Aberto por colega" FontSize="11" Foreground="{DynamicResource PillAttentionBrush}" Margin="8,0,0,0"
+                                       Visibility="{Binding AbertoPorTerceiro, Converter={StaticResource BoolToVis}}"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="InboxProcessDescription" Text="{Binding DescricaoExibida}" ToolTip="{Binding DescricaoExibida}" FontSize="12"
+                                   Foreground="{DynamicResource FgMuted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Margin="10,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding TotalDocumentos, StringFormat={}{0} documento(s)}" FontSize="11"
+                                   HorizontalAlignment="Right" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,4"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Click="OnToggleReadRowClick" Margin="0,0,4,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                        <Setter Property="Content" Value="Marcar como lido"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsReadLocally}" Value="True">
+                                                <Setter Property="Content" Value="Marcar como não lido"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Abrir no SEI" Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenInSeiRowClick" Margin="0,0,4,0"/>
+                            <Button Content="Detalhes" Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenDetailRowClick"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid>
@@ -204,153 +286,51 @@
                             </Border>
                         </UniformGrid>
 
-                        <!-- Seção Movimentações Recentes -->
+                        <!-- Caixa de entrada na Visão Geral -->
                         <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,16,0,0">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,12">
-                                    <TextBlock Text="🕒 Movimentações Recentes" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <Button Content="Ir para Caixa de Entrada →" Style="{StaticResource SecondaryButtonStyle}"
-                                            HorizontalAlignment="Right" Click="OnGoToInboxClick"/>
-                                </DockPanel>
+                                <TextBlock Text="📥 Caixa de Entrada" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Fg}" Margin="0,0,0,12"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
 
-                                <ItemsControl x:Name="ListRecentProcesses">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
-                                                    CornerRadius="8" Padding="12" Margin="0,0,0,8" Cursor="Hand" MouseLeftButtonUp="OnRecentItemClick">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="TxtSearchInbox" Grid.Column="0" Height="32" FontSize="12"
+                                             Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}"
+                                             BorderBrush="{DynamicResource BorderBrush}" Padding="8,4"
+                                             VerticalContentAlignment="Center" TextChanged="OnSearchInboxTextChanged"
+                                             ToolTip="Buscar por número SEI, tipo ou descrição"/>
 
-                                                    <TextBlock Grid.Column="0" Text="📋" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                                    
-                                                    <StackPanel Grid.Column="1">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding ProtocoloFormatado}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource Fg}"/>
-                                                            <Border Background="{DynamicResource PillDestinedBrush}" CornerRadius="4" Padding="4,1" Margin="8,0,0,0"
-                                                                    Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}">
-                                                                <TextBlock Text="🎯 PARA VOCÊ" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
-                                                            </Border>
-                                                            <Border Background="{DynamicResource PillAttentionBrush}" CornerRadius="4" Padding="4,1" Margin="4,0,0,0"
-                                                                    Visibility="{Binding AbertoPorTerceiro, Converter={StaticResource BoolToVis}}">
-                                                                <TextBlock Text="⚠️ ABERTO POR COLEGA" FontSize="9" FontWeight="Bold" Foreground="#000000"/>
-                                                            </Border>
-                                                        </StackPanel>
-                                                        <TextBlock Text="{Binding UltimaAtividadeDesc}" FontSize="12" Foreground="{DynamicResource FgMuted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                                                    </StackPanel>
+                                    <!-- Chips / Botões de Filtro -->
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
+                                        <RadioButton x:Name="RbFilterAll" Content="Todos" GroupName="InboxFilters" IsChecked="True"
+                                                     Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <RadioButton x:Name="RbFilterDestined" Content="🎯 Para Você" GroupName="InboxFilters"
+                                                     Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <RadioButton x:Name="RbFilterThirdParty" Content="⚠️ Colega abriu" GroupName="InboxFilters"
+                                                     Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <RadioButton x:Name="RbFilterUnread" Content="⚡ Não Lidos" GroupName="InboxFilters"
+                                                     Checked="OnFilterRadioChanged" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
 
-                                                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding UltimaAtividadeData}" FontSize="11" Foreground="{DynamicResource FgDim}" HorizontalAlignment="Right"/>
-                                                        <TextBlock Text="{Binding UltimoUsuarioNome}" FontSize="10" Foreground="{DynamicResource FgMuted}" HorizontalAlignment="Right"/>
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <ItemsControl x:Name="ListOverviewInbox" ItemTemplate="{StaticResource InboxProcessCardTemplate}"/>
+                                <TextBlock x:Name="TxtOverviewInboxEmpty" Text="Nenhum processo na caixa de entrada."
+                                           Foreground="{DynamicResource FgMuted}" Visibility="Collapsed"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ABA 2: CAIXA DE ENTRADA GINFO -->
-            <TabItem x:Name="TabInbox" Header="📥 Caixa de Entrada GINFO" FontSize="13" FontWeight="SemiBold">
-                <Grid Margin="20">
-                    <Grid.RowDefinitions>
-                        <!-- Barra de Pesquisa e Filtros -->
-                        <RowDefinition Height="Auto"/>
-                        <!-- DataGrid de Processos -->
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- Filtros e Busca -->
-                    <Border Grid.Row="0" Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <TextBox x:Name="TxtSearchInbox" Grid.Column="0" Height="32" FontSize="12"
-                                     Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}"
-                                     BorderBrush="{DynamicResource BorderBrush}" Padding="8,4"
-                                     VerticalContentAlignment="Center" TextChanged="OnSearchInboxTextChanged"
-                                     ToolTip="Buscar por número SEI, descrição, tipo ou servidor..."/>
-
-                            <!-- Chips / Botões de Filtro -->
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
-                                <RadioButton x:Name="RbFilterAll" Content="Todos" GroupName="InboxFilters" IsChecked="True"
-                                             Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <RadioButton x:Name="RbFilterDestined" Content="🎯 Para Você" GroupName="InboxFilters"
-                                             Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <RadioButton x:Name="RbFilterThirdParty" Content="⚠️ Coleca Abriu" GroupName="InboxFilters"
-                                             Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <RadioButton x:Name="RbFilterUnread" Content="⚡ Não Lidos" GroupName="InboxFilters"
-                                             Checked="OnFilterRadioChanged" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Grid>
+            <!-- ABA 2: MOVIMENTAÇÕES RECENTES -->
+            <TabItem x:Name="TabRecent" Header="🕒 Movimentações Recentes" FontSize="13" FontWeight="SemiBold">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
+                    <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16">
+                        <ItemsControl x:Name="ListRecentProcesses" ItemTemplate="{StaticResource ActivityCardTemplate}"/>
                     </Border>
-
-                    <!-- DataGrid Principal da Caixa -->
-                    <DataGrid Grid.Row="1" x:Name="DgInboxProcesses" AutoGenerateColumns="False" IsReadOnly="True"
-                              SelectionMode="Single" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
-                              Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}"
-                              BorderThickness="1" CanUserSortColumns="True" CanUserResizeRows="False" RowHeight="40">
-                        <DataGrid.Columns>
-                            <!-- Badges -->
-                            <DataGridTemplateColumn Header="STATUS" Width="90">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="🎯" FontSize="11" Margin="2,0" Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}" ToolTip="Destinado a você"/>
-                                            <TextBlock Text="⚠️" FontSize="11" Margin="2,0" Visibility="{Binding AbertoPorTerceiro, Converter={StaticResource BoolToVis}}" ToolTip="Aberto por colega sem despacho"/>
-                                            <TextBlock Text="⚡" FontSize="11" Margin="2,0" Visibility="{Binding IsUnread, Converter={StaticResource BoolToVis}}" ToolTip="Nova movimentação não lida"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <!-- Número SEI -->
-                            <DataGridTextColumn Header="NÚMERO SEI" Binding="{Binding ProtocoloFormatado}" Width="210" FontWeight="Bold"/>
-
-                            <!-- Tipo de Processo -->
-                            <DataGridTextColumn Header="TIPO DO PROCESSO" Binding="{Binding TipoProcesso}" Width="190"/>
-
-                            <!-- Último Andamento -->
-                            <DataGridTextColumn Header="ÚLTIMO ANDAMENTO" Binding="{Binding UltimaAtividadeDesc}" Width="*"/>
-
-                            <!-- Servidor Responsável -->
-                            <DataGridTextColumn Header="SERVIDOR" Binding="{Binding UltimoUsuarioNome}" Width="130"/>
-
-                            <!-- Data e Hora -->
-                            <DataGridTextColumn Header="DATA / HORA" Binding="{Binding UltimaAtividadeData}" Width="140"/>
-
-                            <!-- Ações de Linha -->
-                            <DataGridTemplateColumn Header="AÇÕES" Width="180">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Button Content="✓ Lido" FontSize="10" Padding="6,2" Margin="0,0,4,0"
-                                                    Style="{StaticResource SecondaryButtonStyle}" Click="OnToggleReadRowClick"
-                                                    ToolTip="Marcar como lido ou não lido"/>
-                                            <Button Content="↗ SEI" FontSize="10" Padding="6,2"
-                                                    Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenInSeiRowClick"
-                                                    ToolTip="Abrir processo no navegador"/>
-                                            <Button Content="🔍" FontSize="10" Padding="6,2" Margin="4,0,0,0"
-                                                    Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenDetailRowClick"
-                                                    ToolTip="Ver detalhes completos do processo"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
+                </ScrollViewer>
             </TabItem>
 
             <!-- ABA 3: ACOMPANHAMENTO ESPECIAL -->
@@ -429,8 +409,8 @@
                                       BorderThickness="1" RowHeight="38">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="NÚMERO SEI" Binding="{Binding ProtocoloFormatado}" Width="210" FontWeight="Bold"/>
-                                    <DataGridTextColumn Header="TIPO" Binding="{Binding TipoProcesso}" Width="160"/>
-                                    <DataGridTextColumn Header="ÚLTIMO ANDAMENTO" Binding="{Binding UltimaAtividadeDesc}" Width="*"/>
+                                    <DataGridTextColumn Header="TIPO" Binding="{Binding TipoProcessoExibido}" Width="160"/>
+                                    <DataGridTextColumn Header="ÚLTIMO ANDAMENTO" Binding="{Binding UltimaAtividadeExibida}" Width="*"/>
                                     <DataGridTextColumn Header="DATA" Binding="{Binding UltimaAtividadeData}" Width="130"/>
                                     <DataGridTemplateColumn Header="AÇÕES" Width="140">
                                         <DataGridTemplateColumn.CellTemplate>
@@ -627,7 +607,8 @@
                         <!-- Botão Salvar Geral -->
                         <StackPanel Orientation="Horizontal">
                             <Button Content="💾 Salvar Todas as Configurações" Style="{StaticResource PrimaryButtonStyle}" Click="OnSaveAllSettingsClick" Margin="0,0,8,0"/>
-                            <Button Content="🧪 Testar Conexão com SEI" Style="{StaticResource SecondaryButtonStyle}" Click="OnTestConnectionClick"/>
+                            <Button Content="🧪 Testar Conexão com SEI" Style="{StaticResource SecondaryButtonStyle}" Click="OnTestConnectionClick" Margin="0,0,8,0"/>
+                            <Button x:Name="BtnCheckUpdates" Content="Verificar atualizações" Style="{StaticResource SecondaryButtonStyle}" Click="OnCheckUpdatesClick"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

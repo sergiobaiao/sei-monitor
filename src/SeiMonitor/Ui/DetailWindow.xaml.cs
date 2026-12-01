@@ -53,8 +53,8 @@ public partial class DetailWindow : Window
     {
         Title = $"Processo {_process.ProtocoloFormatado} — SEI Monitor";
         TxtProtocolo.Text = _process.ProtocoloFormatado;
-        TxtTipoProcesso.Text = $"Tipo: {(!string.IsNullOrEmpty(_process.TipoProcesso) ? _process.TipoProcesso : "Não informado")}";
-        TxtDescricao.Text = $"Descrição: {(!string.IsNullOrEmpty(_process.Descricao) ? _process.Descricao : "Sem descrição")}";
+        TxtTipoProcesso.Text = $"Tipo: {_process.TipoProcessoExibido}";
+        TxtDescricao.Text = $"Descrição: {_process.DescricaoExibida}";
         TxtUnidadeSigla.Text = $"Unidade: {_config.SeiUnidadeSigla}";
 
         BadgeDestined.Visibility = _process.DestinadoAoUsuario ? Visibility.Visible : Visibility.Collapsed;
@@ -101,10 +101,12 @@ public partial class DetailWindow : Window
             if (ct.IsCancellationRequested) return;
 
             // 1. Atualizar Metadados
-            if (!string.IsNullOrEmpty(_viewModel.TipoProcesso))
-                TxtTipoProcesso.Text = $"Tipo: {_viewModel.TipoProcesso}";
-            if (!string.IsNullOrEmpty(_viewModel.Descricao))
-                TxtDescricao.Text = $"Descrição: {_viewModel.Descricao}";
+            var tipoProcesso = TextAnalyzer.ToDisplayText(_viewModel.TipoProcesso);
+            var descricao = TextAnalyzer.ToDisplayText(_viewModel.Descricao);
+            if (tipoProcesso.Length > 0)
+                TxtTipoProcesso.Text = $"Tipo: {tipoProcesso}";
+            if (descricao.Length > 0)
+                TxtDescricao.Text = $"Descrição: {descricao}";
             if (!string.IsNullOrEmpty(_viewModel.UnidadeSigla))
                 TxtUnidadeSigla.Text = $"Unidade: {_viewModel.UnidadeSigla}";
 

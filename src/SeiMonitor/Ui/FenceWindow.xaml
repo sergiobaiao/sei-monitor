@@ -158,7 +158,7 @@
                                             <TextBlock Text="🎯" Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}"
                                                        Foreground="{DynamicResource Fg}" FontSize="10" Margin="4,0,0,0" ToolTip="Destinado a você"/>
                                         </DockPanel>
-                                        <TextBlock Grid.Row="1" Text="{Binding UltimaAtividadeDesc}" FontSize="10" Foreground="{DynamicResource FgMuted}"
+                                        <TextBlock Grid.Row="1" Text="{Binding UltimaAtividadeExibida}" FontSize="10" Foreground="{DynamicResource FgMuted}"
                                                    TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </Grid>
                                 </Border>

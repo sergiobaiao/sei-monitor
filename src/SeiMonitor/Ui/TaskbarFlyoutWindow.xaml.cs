@@ -235,11 +235,12 @@ public partial class TaskbarFlyoutWindow : Window
         textStack.Children.Add(titlePanel);
 
         // Descrição do último andamento
-        if (!string.IsNullOrWhiteSpace(proc.UltimaAtividadeDesc))
+        var activityText = proc.UltimaAtividadeExibida;
+        if (!string.IsNullOrWhiteSpace(activityText))
         {
             var activity = new TextBlock
             {
-                Text = proc.UltimaAtividadeDesc,
+                Text = activityText,
                 FontSize = 10,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 2, 0, 0)

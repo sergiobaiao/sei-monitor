@@ -1285,11 +1285,11 @@ public class Tier1FeatureCoverageTests
     [Fact]
     public void F20_T01_MainWindow_ContainsAllFiveRequiredTabs()
     {
-        var tabs = new[] { "Visão Geral", "Caixa de Entrada GINFO", "Acompanhamento Especial", "Configurações", "Logs" };
+        var tabs = new[] { "Visão Geral", "Movimentações Recentes", "Acompanhamento Especial", "Configurações", "Logs" };
 
         Assert.Equal(5, tabs.Length);
         Assert.Contains("Visão Geral", tabs);
-        Assert.Contains("Caixa de Entrada GINFO", tabs);
+        Assert.Contains("Movimentações Recentes", tabs);
         Assert.Contains("Acompanhamento Especial", tabs);
         Assert.Contains("Configurações", tabs);
         Assert.Contains("Logs", tabs);

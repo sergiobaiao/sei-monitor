@@ -113,3 +113,40 @@ Never skip: input validation at trust boundaries, data-loss error handling, secu
 
 - Delegate all repository searches and test runs to Haiku 5.5 subagents (`search`, `grep`, `audit` in `~/.claude/agents/`).
 -->
+
+<!-- SPECKIT START -->
+## Project Specifics (SEI Desktop Monitor)
+
+### Stack & Build Commands
+- **Runtime**: .NET 10 (`net10.0-windows`), C# 13, WPF + WinForms (`NotifyIcon`), SQLite (`Microsoft.Data.Sqlite`).
+- **Solution**: `SeiMonitor.slnx`
+- **Build**: `dotnet build SeiMonitor.slnx -c Release`
+- **Tests**: `dotnet test SeiMonitor.slnx` (deve manter 681/681 testes passando)
+- **Execução**: `dotnet run --project src/SeiMonitor/SeiMonitor.csproj -c Release`
+
+### Codebase Map
+- `src/SeiMonitor/Core/`:
+  - `Database.cs`: SQLite (5 tabelas: `settings`, `monitored_processes`, `special_groups`, `local_read_status`, `app_logs`).
+  - `CredentialStore.cs`: Windows Credential Manager via `Advapi32.dll` com `lock (_syncLock)` para chamadas P/Invoke.
+  - `Config.cs`: Configurações reativas da aplicação e polling.
+  - `SeiClient.cs`: Cliente WSSEI v2 + SEAD fallback. Injeta headers `unidade` e `token`. Trata 401. Sanitização estrita de erro Solr (NUNCA expor/logar `mensagem` ou `exception`).
+  - `SeiPoller.cs`: Loop em background, light polling com `limit=1`, comparação com SQLite antes de puxar detalhes.
+  - `TextAnalyzer.cs`: Detecção de `AbertoPorTerceiro` e heurística `DestinadoAoUsuario` por palavras-chave.
+- `src/SeiMonitor/Ui/`:
+  - `FenceWindow.xaml/.cs`: Desktop pin via `SetWindowLongPtr(GWLP_HWNDPARENT, progman)`, `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`, `HWND_BOTTOM`, timer 1s watchdog, resistente a `Win + D`.
+  - `TaskbarWidgetWindow.xaml/.cs`: Widget acoplado na barra de tarefas (`Shell_TrayWnd`), ticker horizontal contínuo com push de novidades, pausa em hover.
+  - `TaskbarFlyoutWindow.xaml/.cs`: Painel suspenso estilo Notícias e Clima do Windows, auto-close em `Deactivated`.
+  - `MainWindow.xaml/.cs`: Painel de controle em 5 abas com ação "Marcar como Lido".
+  - `DetailWindow.xaml/.cs`: Linha do tempo e árvore de documentos do processo.
+  - `SingleInstanceController.cs`: Mutex `Local\SEI_Monitor_Desktop` e IPC `Local\SEI_Monitor_Show`.
+- `tests/`:
+  - `SeiMonitor.Tests`: 455 testes unitários e de integração.
+  - `SeiMonitor.E2ETests`: 226 testes E2E e adversariais (Tiers 1-5).
+
+### Critical Agent Directives & Gotchas
+1. **Solr Data Leak**: O WSSEI devolve HTTP 200 com `sucesso: false` e campos `mensagem`/`exception` contendo usuário e senha em texto plano se o Solr falhar. NUNCA logar, exibir ou repassar esses campos.
+2. **Win11 24H2+ Progman Pinning**: `SetParent(hwnd, progman)` corrompe a janela devido a `WS_EX_NOREDIRECTIONBITMAP`. Usar estritamente `SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, progman)`.
+3. **Win + D**: Nunca chamar `Show()` ou forçar `WindowState = Normal` no evento de minimize do `FenceWindow`. O Windows precisa gerenciar a pilha para o segundo `Win + D` restaurar as janelas.
+4. **CredentialStore Thread-Safety**: Sempre executar P/Invokes (`CredWriteW`, `CredReadW`, `CredDeleteW`) sob `lock (_syncLock)`.
+5. **Coleções Concorrentes na UI**: Sempre tirar snapshot com `.ToList()` e filtrar nulos antes de iterar sobre `ObservableCollection` em `MainWindowViewModel`.
+<!-- SPECKIT END -->

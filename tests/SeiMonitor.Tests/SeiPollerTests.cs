@@ -104,6 +104,24 @@ public class SeiPollerTests : IDisposable
         _db.Dispose();
     }
 
+    [Fact]
+    public async Task PollOnceAsync_MissingCredentials_ReportsOneFailureAndSkipsCachedProcesses()
+    {
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "cached", Origem = "CAIXA_ENTRADA" });
+        _client.OnSearchAsync = _ => throw new SeiException(SeiErrorCode.NaoConfigurado);
+        SyncResult? completed = null;
+        _poller.SyncCompleted += result => completed = result;
+
+        var result = await _poller.PollOnceAsync();
+
+        Assert.False(result.Success);
+        Assert.Equal(1, result.ErrorsCount);
+        Assert.Equal(0, result.TotalChecked);
+        Assert.Empty(_client.LightSummaryCalls);
+        Assert.Same(result, completed);
+        Assert.NotNull(_db.GetMonitoredProcess("cached"));
+    }
+
     // =========================================================================
     // 1. POLLING LEVE SEM ALTERAÇÃO (SKIP DETAILS)
     // =========================================================================

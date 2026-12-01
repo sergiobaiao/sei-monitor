@@ -36,3 +36,12 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{userprograms}\SEI Monitor"; Filename: "{app}\SeiMonitor.exe"; WorkingDir: "{app}"
+
+[Run]
+Filename: "{app}\SeiMonitor.exe"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: RestartAfterUpdate
+
+[Code]
+function RestartAfterUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:RestartAfterUpdate|0}') = '1';
+end;

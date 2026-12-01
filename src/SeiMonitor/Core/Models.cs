@@ -12,6 +12,9 @@ public sealed class MonitoredProcess
     public string? UltimaAtividadeData { get; set; }
     public string? UltimaAtividadeDesc { get; set; }
     public string? UltimoUsuarioNome { get; set; }
+    public string DescricaoExibida => TextAnalyzer.ToDisplayText(Descricao) is { Length: > 0 } text ? text : "Sem descrição";
+    public string TipoProcessoExibido => TextAnalyzer.ToDisplayText(TipoProcesso) is { Length: > 0 } text ? text : "Tipo não informado";
+    public string UltimaAtividadeExibida => TextAnalyzer.ToDisplayText(UltimaAtividadeDesc);
     public bool AbertoPorTerceiro { get; set; }
     public bool DestinadoAoUsuario { get; set; }
     public string UpdatedAt { get; set; } = DateTime.UtcNow.ToString("o");
@@ -234,7 +237,7 @@ public class SeiException : Exception
         SeiErrorCode.FalhaPesquisa => "Falha na execução da pesquisa no motor de busca do SEI.",
         SeiErrorCode.ProcessoNaoEncontrado => "O processo solicitado não foi encontrado no SEI.",
         SeiErrorCode.RespostaInvalida => "A resposta retornada pela API do SEI possui formato inválido.",
-        SeiErrorCode.NaoConfigurado => "As configurações ou credenciais de acesso ao SEI não foram informadas.",
+        SeiErrorCode.NaoConfigurado => "Salve o usuário e a senha do SEI em Configurações.",
         _ => "Erro na comunicação com o SEI."
     };
 

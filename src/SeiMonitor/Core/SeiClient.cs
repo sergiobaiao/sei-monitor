@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -634,7 +635,7 @@ public sealed class SeiClient : ISeiClient
             ValidateWsseiResponse(root, isSearch: true);
 
             int total = 0;
-            if (root.TryGetProperty("total", out var totalProp) && totalProp.TryGetInt32(out var tVal))
+            if (root.TryGetProperty("total", out var totalProp) && ReadInt32(totalProp) is int tVal)
             {
                 total = tVal;
             }
@@ -693,8 +694,7 @@ public sealed class SeiClient : ISeiClient
         int? nivel = null;
         if (elem.TryGetProperty("status", out var stProp) && stProp.TryGetProperty("nivelAcessoGlobal", out var nProp))
         {
-            if (nProp.ValueKind == JsonValueKind.Number) nivel = nProp.GetInt32();
-            else if (nProp.ValueKind == JsonValueKind.String && int.TryParse(nProp.GetString(), out var ni)) nivel = ni;
+            nivel = ReadInt32(nProp);
         }
 
         var unidadesAbertas = new List<string>();
@@ -767,7 +767,7 @@ public sealed class SeiClient : ISeiClient
             int total = items.Count;
             if (root.ValueKind == JsonValueKind.Object &&
                 root.TryGetProperty("Info", out var infoProp) && infoProp.ValueKind == JsonValueKind.Object &&
-                infoProp.TryGetProperty("TotalItens", out var tiProp) && tiProp.TryGetInt32(out var tiVal))
+                infoProp.TryGetProperty("TotalItens", out var tiProp) && ReadInt32(tiProp) is int tiVal)
             {
                 total = tiVal;
             }
@@ -812,7 +812,7 @@ public sealed class SeiClient : ISeiClient
             var bytes = await responseDocs.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(bytes);
             ValidateWsseiResponse(doc.RootElement, isSearch: false);
-            if (doc.RootElement.TryGetProperty("total", out var totalProp) && totalProp.TryGetInt32(out var tVal))
+            if (doc.RootElement.TryGetProperty("total", out var totalProp) && ReadInt32(totalProp) is int tVal)
             {
                 totalDocumentos = tVal;
             }
@@ -839,11 +839,10 @@ public sealed class SeiClient : ISeiClient
             {
                 foreach (var item in dataProp.EnumerateArray())
                 {
-                    string data = item.TryGetProperty("data", out var dP) ? dP.GetString() ?? "" : "";
-                    string hora = item.TryGetProperty("hora", out var hP) ? hP.GetString() ?? "" : "";
-                    ultData = $"{data} {hora}".Trim();
-                    ultDesc = item.TryGetProperty("descricao", out var descP) ? descP.GetString() : null;
-                    ultUser = item.TryGetProperty("usuario", out var uP) ? uP.GetString() : null;
+                    var activity = ParseWsseiActivity(item);
+                    ultData = $"{activity.Data} {activity.Hora}".Trim();
+                    ultDesc = activity.Descricao;
+                    ultUser = activity.Usuario;
                     break;
                 }
             }
@@ -880,7 +879,8 @@ public sealed class SeiClient : ISeiClient
         var bytesDocs = await respDocs.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         using (var doc = JsonDocument.Parse(bytesDocs))
         {
-            if (doc.RootElement.TryGetProperty("Info", out var infoProp) && infoProp.TryGetProperty("TotalItens", out var totProp) && totProp.TryGetInt32(out var tVal))
+            if (doc.RootElement.TryGetProperty("Info", out var infoProp) && infoProp.ValueKind == JsonValueKind.Object &&
+                infoProp.TryGetProperty("TotalItens", out var totProp) && ReadInt32(totProp) is int tVal)
             {
                 totalDocs = tVal;
             }
@@ -970,7 +970,8 @@ public sealed class SeiClient : ISeiClient
                 if (target.TryGetProperty("tipoProcesso", out var tP)) tipo = tP.GetString();
 
                 if (target.TryGetProperty("unidade", out var uP) && uP.TryGetProperty("sigla", out var sP)) sigla = sP.GetString();
-                if (target.TryGetProperty("status", out var stP) && stP.TryGetProperty("nivelAcessoGlobal", out var nP) && nP.TryGetInt32(out var nVal))
+                if (target.TryGetProperty("status", out var stP) && stP.ValueKind == JsonValueKind.Object &&
+                    stP.TryGetProperty("nivelAcessoGlobal", out var nP) && ReadInt32(nP) is int nVal)
                     nivelAcesso = nVal;
 
                 if (target.TryGetProperty("dadosAbertura", out var daP) && daP.TryGetProperty("unidades", out var uArr) && uArr.ValueKind == JsonValueKind.Array)
@@ -1049,22 +1050,13 @@ public sealed class SeiClient : ISeiClient
                 throw new SeiException(SeiErrorCode.Indisponivel);
 
             var bytes = await respAtiv.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(bytes);
-                ValidateWsseiResponse(doc.RootElement, isSearch: false);
-                if (doc.RootElement.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in dataProp.EnumerateArray())
-                    {
-                        string ativId = item.TryGetProperty("id", out var aId) ? aId.GetString() ?? "" : "";
-                        string data = item.TryGetProperty("data", out var dP) ? dP.GetString() ?? "" : "";
-                        string hora = item.TryGetProperty("hora", out var hP) ? hP.GetString() ?? "" : "";
-                        string ativDesc = item.TryGetProperty("descricao", out var adP) ? adP.GetString() ?? "" : "";
-                        string? ativUnidade = item.TryGetProperty("unidade", out var auP) ? (auP.ValueKind == JsonValueKind.Object && auP.TryGetProperty("sigla", out var ausP) ? ausP.GetString() : auP.GetString()) : null;
-                        string? ativUser = item.TryGetProperty("usuario", out var auserP) ? auserP.GetString() : null;
-
-                        atividades.Add(new SeiActivityItem(ativId, data, hora, ativDesc, ativUnidade, ativUser));
-                    }
-                }
+            using var doc = JsonDocument.Parse(bytes);
+            ValidateWsseiResponse(doc.RootElement, isSearch: false);
+            if (doc.RootElement.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in dataProp.EnumerateArray())
+                    atividades.Add(ParseWsseiActivity(item));
+            }
         }
 
         return new ProcessDetail(
@@ -1078,6 +1070,27 @@ public sealed class SeiClient : ISeiClient
             documentos,
             atividades
         );
+    }
+
+    private static SeiActivityItem ParseWsseiActivity(JsonElement item)
+    {
+        var attributes = item.TryGetProperty("atributos", out var nested) && nested.ValueKind == JsonValueKind.Object
+            ? nested : item;
+        var id = item.TryGetProperty("id", out var idValue) && idValue.ValueKind is JsonValueKind.String or JsonValueKind.Number
+            ? idValue.ToString() : "";
+        var unit = attributes.TryGetProperty("unidade", out var unitValue) && unitValue.ValueKind == JsonValueKind.Object
+            ? ReadString(unitValue, "sigla") : ReadString(attributes, "unidade");
+
+        return new SeiActivityItem(
+            id,
+            ReadString(attributes, "data") ?? "",
+            ReadString(attributes, "hora") ?? "",
+            ReadString(attributes, "informacao") ?? ReadString(attributes, "descricao") ?? "",
+            unit,
+            ReadString(attributes, "usuario"));
+
+        static string? ReadString(JsonElement parent, string name) =>
+            parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 
     private async Task<ProcessDetail> GetProcessDetailsSeadAsync(string idProcedimento, string unidade, string protocolo, CancellationToken ct)
@@ -1250,6 +1263,13 @@ public sealed class SeiClient : ISeiClient
             throw;
         }
     }
+
+    private static int? ReadInt32(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Number when value.TryGetInt32(out var number) => number,
+        JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var text) => text,
+        _ => null
+    };
 
     private static string OtherApi(string api) => api == "SEAD" ? "WSSEI" : "SEAD";
 

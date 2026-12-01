@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SeiMonitor.Core;
 
@@ -59,6 +61,29 @@ public static class TextAnalyzer
         "table", "tbody", "td", "template", "textarea", "tfoot", "th", "thead", "time",
         "title", "tr", "track", "u", "ul", "var", "video", "wbr", "font"
     };
+    private static readonly Regex HiddenHtml = new(
+        @"<!--.*?(?:-->|\z)|<(?<tag>script|style)(?=[\s>])[^>]*>.*?(?:</\k<tag>\s*>|\z)",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
+    private static readonly Regex DisplayHtmlTag = new(
+        """</?(?<name>[a-z][a-z0-9]*)(?=[\s/>]|\z)(?:"[^"]*"|'[^']*'|[^<>"'])*(?:>|\z|["'][^<]*\z)""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
+
+    public static string ToDisplayText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+
+        var decoded = WebUtility.HtmlDecode(text);
+        try
+        {
+            var visible = HiddenHtml.Replace(decoded, " ");
+            visible = DisplayHtmlTag.Replace(visible, tag => KnownHtmlTags.Contains(tag.Groups["name"].Value) ? " " : tag.Value);
+            return CollapseWhitespace(visible).Trim();
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return string.Empty;
+        }
+    }
 
     // =========================================================================
     // 1. Regra AbertoPorTerceiro (Caixa Compartilhada GINFO)

@@ -79,6 +79,8 @@ sei-monitor/
 
 Os pacotes x64 incluem o runtime .NET. O instalador cria um atalho no menu Iniciar. Para usar a edição portátil, extraia o ZIP e abra `SeiMonitor.exe`. As duas edições guardam as configurações no perfil do Windows.
 
+O monitor verifica se há uma nova release ao iniciar. Também é possível usar **Configurações → Verificar atualizações**. Ao aceitar, o monitor verifica o SHA-256 do instalador do GitHub e instala a nova versão. Na edição portátil, essa opção abre a versão instalada no perfil do Windows.
+
 - [Instalador da versão mais recente](https://github.com/sergiobaiao/sei-monitor/releases/latest/download/SEI-Monitor-Setup-win-x64.exe)
 - [ZIP portátil da versão mais recente](https://github.com/sergiobaiao/sei-monitor/releases/latest/download/SEI-Monitor-Portable-win-x64.zip)
 - [Todas as versões](https://github.com/sergiobaiao/sei-monitor/releases)

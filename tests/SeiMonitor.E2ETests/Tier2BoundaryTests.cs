@@ -1327,10 +1327,10 @@ public class Tier2BoundaryTests
         string currentTab = "Visão Geral";
 
         // Switch tab
-        currentTab = "Caixa de Entrada GINFO";
+        currentTab = "Movimentações Recentes";
 
         Assert.Equal("licitação", activeFilter);
-        Assert.Equal("Caixa de Entrada GINFO", currentTab);
+        Assert.Equal("Movimentações Recentes", currentTab);
     }
 
     [Fact]

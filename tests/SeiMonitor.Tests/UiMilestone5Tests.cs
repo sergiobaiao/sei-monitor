@@ -213,7 +213,7 @@ public class UiMilestone5Tests : IDisposable
         Assert.Equal(MainTab.Overview, vm.SelectedTab);
         Assert.Equal(0, vm.SelectedTabIndex);
 
-        vm.SelectedTab = MainTab.Inbox;
+        vm.SelectedTab = MainTab.RecentMovements;
         Assert.Equal(1, vm.SelectedTabIndex);
 
         vm.SelectedTabIndex = 3;
@@ -887,6 +887,54 @@ public class UiMilestone5Tests : IDisposable
             mainWin.RefreshAll();
             mainWin.SelectSettingsTab();
             Assert.Equal(MainTab.Settings, mainWin.ViewModel.SelectedTab);
+        });
+    }
+
+    [Fact]
+    public void G10_MainWindow_OverviewShowsInboxAndRecentTabIncludesMonitoredProcesses()
+    {
+        _config.CloseToTray = false;
+        _db.UpsertMonitoredProcess(new MonitoredProcess
+        {
+            Id = "inbox",
+            Origem = "CAIXA_ENTRADA",
+            ProtocoloFormatado = "00001.000001/2026-00",
+            Descricao = "<b>Convênio</b>",
+            UltimaAtividadeData = "2026-11-24",
+            UltimaAtividadeDesc = "Processo recebido"
+        });
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "both", Origem = "AMBOS", ProtocoloFormatado = "00001.000002/2026-00", UltimaAtividadeData = "2026-11-25" });
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "monitoring", Origem = "ACOMPANHAMENTO", UltimaAtividadeData = "2026-11-26" });
+
+        RunInSta(() =>
+        {
+            var window = new MainWindow(_config, _db, _mockPoller, _mockClient, _dispatcher);
+            try
+            {
+                window.RefreshAll();
+                var overview = (System.Windows.Controls.ItemsControl)window.FindName("ListOverviewInbox");
+                var recent = (System.Windows.Controls.ItemsControl)window.FindName("ListRecentProcesses");
+                Assert.Equal(new[] { "inbox", "both" }, overview.Items.Cast<MonitoredProcess>().Select(p => p.Id));
+                Assert.Equal(new[] { "monitoring", "both", "inbox" }, recent.Items.Cast<MonitoredProcess>().Select(p => p.Id));
+                Assert.Null(window.FindName("TabInbox"));
+
+                var search = (System.Windows.Controls.TextBox)window.FindName("TxtSearchInbox");
+                search.Text = "Convênio";
+                var item = Assert.Single(overview.Items.Cast<MonitoredProcess>());
+                var card = (FrameworkElement)overview.ItemTemplate.LoadContent();
+                card.DataContext = item;
+                var description = (System.Windows.Controls.TextBlock)card.FindName("InboxProcessDescription");
+                card.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                Assert.Equal("Convênio", description.Text);
+
+                var tabs = (System.Windows.Controls.TabControl)window.FindName("MainTabs");
+                tabs.SelectedItem = window.FindName("TabRecent");
+                Assert.Equal(MainTab.RecentMovements, window.ViewModel.SelectedTab);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 

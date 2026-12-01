@@ -269,6 +269,15 @@ public sealed class SeiPoller : ISeiPoller
                     }
                 }
             }
+            catch (SeiException ex) when (ex.ErrorCode == SeiErrorCode.NaoConfigurado)
+            {
+                var unconfigured = new SyncResult(errorsCount: 1, success: false, errorMessage: ex.Message);
+                LastSyncResult = unconfigured;
+                _db.Log("WARN", $"Falha ao consultar Caixa de Entrada do SEI: {ex.SafeErrorCode}");
+                SyncCompleted?.Invoke(unconfigured);
+                SyncStatusChanged?.Invoke(false, ex.Message);
+                return unconfigured;
+            }
             catch (SeiException ex)
             {
                 errorsCount++;
