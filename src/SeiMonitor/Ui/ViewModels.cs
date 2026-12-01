@@ -354,7 +354,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private string _seiUnidadeSigla = string.Empty;
     private string _seiUsuarioNome = string.Empty;
     private string _userKeywordsRaw = string.Empty;
-    private int _checkIntervalMinutes = 30;
+    private int _checkIntervalMinutes = 360;
     private int _seiTimeoutSeconds = 120;
     private bool _desktopFenceEnabled = true;
     private bool _taskbarWidgetEnabled = true;
@@ -1068,13 +1068,16 @@ public sealed class DetailWindowViewModel : INotifyPropertyChanged
             IsReadLocally = cached.IsReadLocally;
         }
 
-        // 2. Se houver client HTTP conectado, busca lista completa de documentos e andamentos
-        if (_client != null)
+        // 2. Documentos e andamentos: do cache local enquanto o resumo do processo não mudar; senão baixa do SEI e guarda.
+        var cachedDetail = cached != null ? _db.GetProcessDetail(processId, cached.TotalDocumentos, cached.UltimaAtividadeData) : null;
+        if (cachedDetail != null || _client != null)
         {
             try
             {
                 var targetUnidade = !string.IsNullOrWhiteSpace(unidade) ? unidade : _config.SeiUnidade;
-                var details = await _client.GetProcessDetailsAsync(processId, targetUnidade, ct);
+                var details = cachedDetail ?? await _client!.GetProcessDetailsAsync(processId, targetUnidade, ct);
+                if (cachedDetail == null && cached != null)
+                    _db.SaveProcessDetail(details, cached.TotalDocumentos, cached.UltimaAtividadeData);
 
                 _dispatcher.Invoke(() =>
                 {

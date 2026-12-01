@@ -691,6 +691,27 @@ public class SeiClientTests
     }
 
     [Fact]
+    public async Task GetProcessDetailsAsync_ReadsAllDocumentPages()
+    {
+        static string Page(int from, int count) =>
+            "{\"sucesso\":true,\"total\":150,\"data\":[" + string.Join(",", Enumerable.Range(from, count).Select(i => $"{{\"id\":{i},\"nomeComposto\":\"Doc {i}\"}}")) + "]}";
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/processo/77", HttpStatusCode.OK, """{"sucesso":true,"data":{"atributos":{"numero":"00002.000077/2026-00"}}}""");
+        handler.Setup(r => r.RequestUri!.AbsolutePath.EndsWith("/documento/listar/77"), r => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(r.RequestUri!.Query.Contains("start=0") ? Page(1, 100) : Page(101, 50))
+        });
+        handler.SetupResponse("/atividade/listar", HttpStatusCode.OK, """{"sucesso":true,"total":0}""");
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var detail = await client.GetProcessDetailsAsync("77", "110000001");
+
+        Assert.Equal(150, detail.Documentos.Count);
+        Assert.Equal("150", detail.Documentos[^1].Id);
+    }
+
+    [Fact]
     public async Task ListInboxAsync_ReadsUnitReceivedAndGenerated_NotSearch()
     {
         var handler = new MockHttpMessageHandler();

@@ -699,6 +699,33 @@ public partial class MainWindow : Window
         }
     }
 
+    // ponytail: só as últimas ~200 KB ficam na tela; o rastro não vai para o SQLite.
+    private const int MaxAdvancedLogChars = 200_000;
+
+    private void OnAdvancedLogToggled(object sender, RoutedEventArgs e)
+    {
+        bool on = BtnAdvancedLog.IsChecked == true;
+        PanelAdvancedLog.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        DgLogs.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        HttpTrace.EntryAdded -= OnHttpTraceEntry;
+        if (on) HttpTrace.EntryAdded += OnHttpTraceEntry;
+        HttpTrace.Enabled = on;
+    }
+
+    private void OnHttpTraceEntry(string entry)
+    {
+        _dispatcher.BeginInvoke(() =>
+        {
+            TxtAdvancedLog.AppendText(entry + Environment.NewLine + Environment.NewLine);
+            if (TxtAdvancedLog.Text.Length > MaxAdvancedLogChars)
+                TxtAdvancedLog.Text = TxtAdvancedLog.Text[^(MaxAdvancedLogChars / 2)..];
+            TxtAdvancedLog.ScrollToEnd();
+        });
+    }
+
+    private void OnCopyAdvancedLogClick(object sender, RoutedEventArgs e) => Clipboard.SetText(TxtAdvancedLog.Text);
+    private void OnClearAdvancedLogClick(object sender, RoutedEventArgs e) => TxtAdvancedLog.Clear();
+
     // ==========================================
     // Poller Callbacks & DetailWindow Dispatcher
     // ==========================================
@@ -723,6 +750,8 @@ public partial class MainWindow : Window
             BtnGlobalSync.IsEnabled = !isSyncing;
             BtnStopSync.IsEnabled = isSyncing;
             TxtBottomStatus.Text = isSyncing ? (message ?? "Sincronizando...") : "SEI Monitor Operacional";
+            // Cabeçalho: "Sincronizando..." durante o ciclo; no fim, o resultado (atualizado, interrompido ou falha).
+            TxtLastSyncStatus.Text = isSyncing ? "Sincronizando..." : message ?? TxtLastSyncStatus.Text;
         });
     }
 

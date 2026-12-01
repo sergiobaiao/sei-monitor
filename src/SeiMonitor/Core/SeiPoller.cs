@@ -344,10 +344,13 @@ public sealed class SeiPoller : ISeiPoller
                 _db.Log("INFO", $"{removedCount} processo(s) fora da unidade {_config.SeiUnidadeSigla} removido(s) do monitoramento.");
 
             // 3. Varredura com verificação leve (limit=1) por processo candidato
+            int position = 0;
             foreach (var candidate in candidates.Values)
             {
                 ct.ThrowIfCancellationRequested();
                 totalChecked++;
+                position++;
+                SyncStatusChanged?.Invoke(true, $"Sincronizando processo {candidate.ProtocoloFormatado} - {position}/{candidates.Count}");
 
                 LightProcessSummary summary;
                 try
@@ -487,6 +490,7 @@ public sealed class SeiPoller : ISeiPoller
                 };
 
                 _db.UpsertMonitoredProcess(updatedProc);
+                _db.SaveProcessDetail(detail, updatedProc.TotalDocumentos, updatedProc.UltimaAtividadeData);
                 _db.SetLocalReadStatus(updatedProc.Id, isRead: newReadStatus, docCount: updatedProc.TotalDocumentos);
 
                 // Disparo de eventos ricos para a UI

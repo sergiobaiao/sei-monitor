@@ -648,7 +648,10 @@
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
                                 <Button Content="🔄 Atualizar" Style="{StaticResource SecondaryButtonStyle}" Click="OnRefreshLogsClick" Margin="0,0,4,0"/>
                                 <Button Content="Copiar logs" Style="{StaticResource SecondaryButtonStyle}" Click="OnCopyLogsClick" ToolTip="Copiar os logs exibidos, respeitando os filtros" Margin="0,0,4,0"/>
-                                <Button Content="🗑️ Limpar Logs" Style="{StaticResource SecondaryButtonStyle}" Click="OnClearLogsClick"/>
+                                <Button Content="🗑️ Limpar Logs" Style="{StaticResource SecondaryButtonStyle}" Click="OnClearLogsClick" Margin="0,0,4,0"/>
+                                <ToggleButton x:Name="BtnAdvancedLog" Content="AVANÇADO" FontWeight="Bold" Padding="10,4"
+                                              Checked="OnAdvancedLogToggled" Unchecked="OnAdvancedLogToggled"
+                                              ToolTip="Mostra em tempo real as requisições ao SEI e as respostas (senha, token e erros do Solr ocultos)"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -664,6 +667,19 @@
                             <DataGridTextColumn Header="MENSAGEM" Binding="{Binding Message}" Width="*" FontFamily="Cascadia Mono, Consolas, Courier New"/>
                         </DataGrid.Columns>
                     </DataGrid>
+
+                    <!-- Modo AVANÇADO: rastro HTTP em tempo real, só em memória -->
+                    <DockPanel Grid.Row="1" x:Name="PanelAdvancedLog" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button DockPanel.Dock="Right" Content="Limpar" Style="{StaticResource SecondaryButtonStyle}" Click="OnClearAdvancedLogClick"/>
+                            <Button DockPanel.Dock="Right" Content="Copiar" Style="{StaticResource SecondaryButtonStyle}" Click="OnCopyAdvancedLogClick" Margin="0,0,4,0"/>
+                            <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource FgDim}"
+                                       Text="Requisições ao SEI em tempo real. Senha, token e campos mensagem/exception nunca aparecem. Nada é gravado em disco."/>
+                        </DockPanel>
+                        <TextBox x:Name="TxtAdvancedLog" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas, Courier New" FontSize="11"
+                                 Background="{DynamicResource Bg1}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+                    </DockPanel>
                 </Grid>
             </TabItem>
         </TabControl>

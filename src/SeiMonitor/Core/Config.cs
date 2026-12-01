@@ -70,10 +70,10 @@ public sealed class Config : INotifyPropertyChanged
     // ==========================================
     // 1. Polling e Comunicação de Rede
     // ==========================================
-    /// <summary>Intervalo de polling leve em minutos (mínimo 1 minuto, padrão 30 min).</summary>
+    /// <summary>Intervalo de polling leve em minutos (mínimo 1 minuto, padrão 6 h).</summary>
     public int CheckIntervalMinutes
     {
-        get => Math.Max(1, Int("check_interval_minutes", 30));
+        get => Math.Max(1, Int("check_interval_minutes", 360));
         set => SetInt("check_interval_minutes", Math.Max(1, value));
     }
 

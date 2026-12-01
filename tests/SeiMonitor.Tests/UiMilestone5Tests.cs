@@ -681,6 +681,27 @@ public class UiMilestone5Tests : IDisposable
     }
 
     [Fact]
+    public async Task DetailWindowViewModel_UsesCachedDetailUntilSummaryChanges()
+    {
+        var proc = new MonitoredProcess { Id = "510", ProtocoloFormatado = "00001.000510/2026-00", TotalDocumentos = 3, UltimaAtividadeData = "01/12/2026 10:00" };
+        _db.UpsertMonitoredProcess(proc);
+        var client = new MockSeiClientForM5();
+
+        await new DetailWindowViewModel(_db, _config, client, _dispatcher).LoadDetailsAsync("510");
+        var vm = new DetailWindowViewModel(_db, _config, client, _dispatcher);
+        await vm.LoadDetailsAsync("510");
+
+        Assert.Equal(1, client.DetailCalls);
+        Assert.Equal("GINFO", vm.UnidadeSigla);
+
+        proc.TotalDocumentos = 4;
+        _db.UpsertMonitoredProcess(proc);
+        await new DetailWindowViewModel(_db, _config, client, _dispatcher).LoadDetailsAsync("510");
+
+        Assert.Equal(2, client.DetailCalls);
+    }
+
+    [Fact]
     public void G9_DetailWindowViewModel_ToggleReadStatus_FlipsReadStatus()
     {
         _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "502", ProtocoloFormatado = "002", IsReadLocally = false });
@@ -988,6 +1009,7 @@ internal sealed class MockSeiClientForM5 : ISeiClient
 {
     public ProcessDetail? DetailToReturn { get; set; }
     public bool ShouldThrowSeiException { get; set; }
+    public int DetailCalls { get; private set; }
 
     public Task<SeiAuthResult> AuthenticateAsync(bool forceRenew = false, CancellationToken ct = default)
     {
@@ -1006,6 +1028,7 @@ internal sealed class MockSeiClientForM5 : ISeiClient
 
     public Task<ProcessDetail> GetProcessDetailsAsync(string idProcedimento, string unidade, CancellationToken ct = default)
     {
+        DetailCalls++;
         if (ShouldThrowSeiException)
         {
             throw new SeiException("SEI_INDISPONIVEL");

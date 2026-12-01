@@ -100,8 +100,8 @@ public sealed class SeiClient : ISeiClient
         _explicitCredentials = explicitCredentials;
         _disposeHttpClient = true;
         _httpClient = customHandler != null
-            ? new HttpClient(customHandler)
-            : new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(15) });
+            ? new HttpClient(new HttpTraceHandler(customHandler))
+            : new HttpClient(new HttpTraceHandler(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(15) }));
 
         _httpClient.Timeout = TimeSpan.FromSeconds(_config.SeiTimeoutSeconds);
     }
@@ -880,10 +880,18 @@ public sealed class SeiClient : ISeiClient
         {
             var pageUrl = $"{url}{(url.Contains('?') ? '&' : '?')}start={page}&limit={pageSize}";
             using var response = await SendWsseiWithRetryAsync(() => new HttpRequestMessage(HttpMethod.Get, pageUrl), unidade, ct).ConfigureAwait(false);
+            // Diagnóstico seguro: só caminho e status, nunca o corpo (pode trazer segredo do Solr).
+            var endpoint = new Uri(url).AbsolutePath;
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or (HttpStatusCode)422)
+            {
+                _db.Log("WARN", $"WSSEI {endpoint} respondeu HTTP {(int)response.StatusCode}.");
                 throw new SeiException(SeiErrorCode.AcessoNegado);
+            }
             if (!response.IsSuccessStatusCode)
+            {
+                _db.Log("WARN", $"WSSEI {endpoint} respondeu HTTP {(int)response.StatusCode}.");
                 throw new SeiException(SeiErrorCode.Indisponivel);
+            }
 
             JsonDocument doc;
             try
@@ -897,7 +905,15 @@ public sealed class SeiClient : ISeiClient
 
             using (doc)
             {
-                ValidateWsseiResponse(doc.RootElement, isSearch: false);
+                try
+                {
+                    ValidateWsseiResponse(doc.RootElement, isSearch: false);
+                }
+                catch (SeiException)
+                {
+                    _db.Log("WARN", $"WSSEI {endpoint} respondeu HTTP 200 com sucesso=false.");
+                    throw;
+                }
                 // Sem resultado, o WSSEI omite "data".
                 if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
                     break;
@@ -1133,80 +1149,11 @@ public sealed class SeiClient : ISeiClient
                 }
         }
 
-        // 2. Listar documentos
-        var docsUrl = $"{baseUrl}/documento/listar/{idProcedimento}?start=0&limit=100";
-        var documentos = new List<SeiDocumentItem>();
-        using (var respDocs = await SendWsseiWithRetryAsync(() => new HttpRequestMessage(HttpMethod.Get, docsUrl), unidade, ct).ConfigureAwait(false))
-        {
-            if (respDocs.StatusCode == HttpStatusCode.Unauthorized || respDocs.StatusCode == HttpStatusCode.Forbidden || respDocs.StatusCode == (HttpStatusCode)422)
-                throw new SeiException(SeiErrorCode.AcessoNegado);
-
-            if ((int)respDocs.StatusCode >= 500 || !respDocs.IsSuccessStatusCode)
-                throw new SeiException(SeiErrorCode.Indisponivel);
-
-            var bytes = await respDocs.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(bytes);
-                ValidateWsseiResponse(doc.RootElement, isSearch: false);
-                if (doc.RootElement.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in dataProp.EnumerateArray())
-                    {
-                        string docId = item.TryGetProperty("id", out var dId) ? dId.GetString() ?? "" : "";
-                        if (string.IsNullOrEmpty(docId) && item.TryGetProperty("idProtocolo", out var dId2)) docId = dId2.GetString() ?? "";
-
-                        string docProt = item.TryGetProperty("protocoloFormatado", out var dPr) ? dPr.GetString() ?? "" : "";
-                        string nomeComp = item.TryGetProperty("nomeComposto", out var ncP) ? ncP.GetString() ?? "" : "";
-                        string docTipo = item.TryGetProperty("tipo", out var dtP) ? dtP.GetString() ?? "" : "";
-                        string mime = item.TryGetProperty("mimeType", out var mP) ? mP.GetString() ?? "" : "";
-                        string tipoDoc = item.TryGetProperty("tipoDocumento", out var tdP) ? tdP.GetString() ?? "" : "";
-                        string? idUnidade = item.TryGetProperty("idUnidade", out var iuP) ? iuP.GetString() : null;
-
-                        bool podeVisualizar = true;
-                        bool cancelado = false;
-                        bool sigiloso = false;
-
-                        if (item.TryGetProperty("status", out var sProp))
-                        {
-                            if (sProp.TryGetProperty("podeVisualizarDocumento", out var pvP))
-                                podeVisualizar = pvP.GetString()?.Equals("S", StringComparison.OrdinalIgnoreCase) == true;
-                            if (sProp.TryGetProperty("documentoCancelado", out var dcP))
-                                cancelado = dcP.GetString()?.Equals("S", StringComparison.OrdinalIgnoreCase) == true;
-                            if (sProp.TryGetProperty("documentoSigiloso", out var dsP))
-                                sigiloso = dsP.GetString()?.Equals("S", StringComparison.OrdinalIgnoreCase) == true;
-                        }
-
-                        string? dataInc = null;
-                        if (item.TryGetProperty("anexo", out var anProp) && anProp.TryGetProperty("dataInclusao", out var diP))
-                            dataInc = diP.GetString();
-
-                        documentos.Add(new SeiDocumentItem(
-                            docId, docProt, nomeComp, docTipo, mime, tipoDoc, idUnidade,
-                            podeVisualizar, cancelado, sigiloso, dataInc
-                        ));
-                    }
-                }
-        }
-
-        // 3. Listar andamentos
-        var ativUrl = $"{baseUrl}/atividade/listar?procedimento={idProcedimento}&start=0&limit=100";
-        var atividades = new List<SeiActivityItem>();
-        using (var respAtiv = await SendWsseiWithRetryAsync(() => new HttpRequestMessage(HttpMethod.Get, ativUrl), unidade, ct).ConfigureAwait(false))
-        {
-            if (respAtiv.StatusCode == HttpStatusCode.Unauthorized || respAtiv.StatusCode == HttpStatusCode.Forbidden || respAtiv.StatusCode == (HttpStatusCode)422)
-                throw new SeiException(SeiErrorCode.AcessoNegado);
-
-            if ((int)respAtiv.StatusCode >= 500 || !respAtiv.IsSuccessStatusCode)
-                throw new SeiException(SeiErrorCode.Indisponivel);
-
-            var bytes = await respAtiv.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-            using var doc = JsonDocument.Parse(bytes);
-            ValidateWsseiResponse(doc.RootElement, isSearch: false);
-            if (doc.RootElement.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in dataProp.EnumerateArray())
-                    atividades.Add(ParseWsseiActivity(item));
-            }
-        }
+        // 2. Documentos e 3. andamentos: todas as páginas (processo pode ter mais de 100 de cada).
+        var documentos = (await ListWsseiPagesAsync($"{baseUrl}/documento/listar/{idProcedimento}", unidade, ct).ConfigureAwait(false))
+            .Select(ParseWsseiDocument).ToList();
+        var atividades = (await ListWsseiPagesAsync($"{baseUrl}/atividade/listar?procedimento={idProcedimento}", unidade, ct).ConfigureAwait(false))
+            .Select(ParseWsseiActivity).ToList();
 
         return new ProcessDetail(
             idProcedimento,
@@ -1218,6 +1165,42 @@ public sealed class SeiClient : ISeiClient
             unidadesAbertas,
             documentos,
             atividades
+        );
+    }
+
+    private static SeiDocumentItem ParseWsseiDocument(JsonElement item)
+    {
+        string docId = ReadText(item, "id") ?? "";
+        if (string.IsNullOrEmpty(docId)) docId = ReadText(item, "idProtocolo") ?? "";
+
+        string docProt = item.TryGetProperty("protocoloFormatado", out var dPr) ? dPr.GetString() ?? "" : "";
+        string nomeComp = item.TryGetProperty("nomeComposto", out var ncP) ? ncP.GetString() ?? "" : "";
+        string docTipo = item.TryGetProperty("tipo", out var dtP) ? dtP.GetString() ?? "" : "";
+        string mime = item.TryGetProperty("mimeType", out var mP) ? mP.GetString() ?? "" : "";
+        string tipoDoc = item.TryGetProperty("tipoDocumento", out var tdP) ? tdP.GetString() ?? "" : "";
+        string? idUnidade = item.TryGetProperty("idUnidade", out var iuP) ? iuP.GetString() : null;
+
+        bool podeVisualizar = true;
+        bool cancelado = false;
+        bool sigiloso = false;
+
+        if (item.TryGetProperty("status", out var sProp))
+        {
+            if (sProp.TryGetProperty("podeVisualizarDocumento", out var pvP))
+                podeVisualizar = pvP.GetString()?.Equals("S", StringComparison.OrdinalIgnoreCase) == true;
+            if (sProp.TryGetProperty("documentoCancelado", out var dcP))
+                cancelado = dcP.GetString()?.Equals("S", StringComparison.OrdinalIgnoreCase) == true;
+            if (sProp.TryGetProperty("documentoSigiloso", out var dsP))
+                sigiloso = dsP.GetString()?.Equals("S", StringComparison.OrdinalIgnoreCase) == true;
+        }
+
+        string? dataInc = null;
+        if (item.TryGetProperty("anexo", out var anProp) && anProp.TryGetProperty("dataInclusao", out var diP))
+            dataInc = diP.GetString();
+
+        return new SeiDocumentItem(
+            docId, docProt, nomeComp, docTipo, mime, tipoDoc, idUnidade,
+            podeVisualizar, cancelado, sigiloso, dataInc
         );
     }
 

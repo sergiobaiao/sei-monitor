@@ -98,6 +98,15 @@ public sealed class Database : IDisposable
                 last_read_at TEXT
             );
 
+            -- Documentos e andamentos já baixados, válidos enquanto o resumo (total de docs, último andamento) não mudar.
+            CREATE TABLE IF NOT EXISTS process_detail_cache (
+                processo_id TEXT PRIMARY KEY,
+                total_documentos INTEGER NOT NULL,
+                ultima_atividade_data TEXT,
+                detail_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS app_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 level TEXT NOT NULL,
@@ -285,9 +294,49 @@ public sealed class Database : IDisposable
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM monitored_processes WHERE id = $id; DELETE FROM local_read_status WHERE processo_id = $id;";
+        cmd.CommandText = "DELETE FROM monitored_processes WHERE id = $id; DELETE FROM local_read_status WHERE processo_id = $id; DELETE FROM process_detail_cache WHERE processo_id = $id;";
         cmd.Parameters.AddWithValue("$id", idProcedimento);
         return cmd.ExecuteNonQuery() > 0;
+    }
+
+    // --- Process Detail Cache ---
+    public void SaveProcessDetail(ProcessDetail detail, int totalDocumentos, string? ultimaAtividadeData)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT OR REPLACE INTO process_detail_cache (processo_id, total_documentos, ultima_atividade_data, detail_json, updated_at)
+            VALUES ($id, $total, $data, $json, $now)
+            """;
+        cmd.Parameters.AddWithValue("$id", detail.IdProcedimento);
+        cmd.Parameters.AddWithValue("$total", totalDocumentos);
+        cmd.Parameters.AddWithValue("$data", (object?)ultimaAtividadeData ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$json", System.Text.Json.JsonSerializer.Serialize(detail));
+        cmd.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("o"));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Detalhe em cache, só se ainda bate com o resumo atual do processo; senão null.</summary>
+    public ProcessDetail? GetProcessDetail(string idProcedimento, int totalDocumentos, string? ultimaAtividadeData)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT detail_json FROM process_detail_cache
+            WHERE processo_id = $id AND total_documentos = $total AND ultima_atividade_data IS $data
+            """;
+        cmd.Parameters.AddWithValue("$id", idProcedimento);
+        cmd.Parameters.AddWithValue("$total", totalDocumentos);
+        cmd.Parameters.AddWithValue("$data", (object?)ultimaAtividadeData ?? DBNull.Value);
+        if (cmd.ExecuteScalar() is not string json) return null;
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<ProcessDetail>(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     // --- Local Read Status ---
