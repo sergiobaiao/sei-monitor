@@ -216,11 +216,29 @@ public partial class TaskbarWidgetWindow : Window
             {
                 CountBadge.Visibility = Visibility.Collapsed;
             }
+            FitWidth();
         }
         catch
         {
             // Resiliente a acessos concorrentes ao SQLite
         }
+    }
+
+    private const double TickerWidth = 250;
+
+    /// <summary>Largura justa aos contadores (sem sobra na taskbar); o ticker usa largura fixa.</summary>
+    private void FitWidth()
+    {
+        if (IndicatorsPanel.Visibility != Visibility.Visible)
+        {
+            Width = TickerWidth;
+        }
+        else
+        {
+            IndicatorsPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Width = Math.Ceiling(IndicatorsPanel.DesiredSize.Width + PillBorder.Padding.Left + PillBorder.Padding.Right);
+        }
+        Reposition();
     }
 
     public void StartNextMarquee()
@@ -231,11 +249,14 @@ public partial class TaskbarWidgetWindow : Window
             TickerPanel.Visibility = Visibility.Collapsed;
             IndicatorsPanel.Visibility = Visibility.Visible;
             _currentClock = null;
+            FitWidth();
             return;
         }
 
         IndicatorsPanel.Visibility = Visibility.Collapsed;
         TickerPanel.Visibility = Visibility.Visible;
+        FitWidth();
+        UpdateLayout();
 
         string message = pushMessage;
         if (message.StartsWith("🎯"))

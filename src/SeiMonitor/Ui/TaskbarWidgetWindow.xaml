@@ -28,25 +28,25 @@
                         VerticalAlignment="Center">
                 <!-- Monitorados -->
                 <StackPanel Orientation="Horizontal" Margin="0,0,10,0" ToolTip="Monitorados">
-                    <TextBlock Text="📂" FontSize="11" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                    <TextBlock Text="📂" FontSize="11" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,3,0"/>
                     <TextBlock x:Name="TxtIndMonitorados" Text="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Novos Andamentos -->
                 <StackPanel Orientation="Horizontal" Margin="0,0,10,0" ToolTip="Novos Andamentos">
-                    <TextBlock Text="⚡" FontSize="11" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                    <TextBlock Text="⚡" FontSize="11" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,3,0"/>
                     <TextBlock x:Name="TxtIndNovos" Text="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Para Mim -->
                 <StackPanel Orientation="Horizontal" Margin="0,0,10,0" ToolTip="Destinados a Você">
-                    <TextBlock Text="🎯" FontSize="11" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                    <TextBlock Text="🎯" FontSize="11" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,3,0"/>
                     <TextBlock x:Name="TxtIndParaMim" Text="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Terceiros -->
                 <StackPanel Orientation="Horizontal" ToolTip="Abertos por Terceiro (GINFO)">
-                    <TextBlock Text="👁️" FontSize="11" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                    <TextBlock Text="👁️" FontSize="11" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,3,0"/>
                     <TextBlock x:Name="TxtIndTerceiros" Text="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center"/>
                 </StackPanel>
             </StackPanel>
@@ -68,6 +68,7 @@
                     <TextBlock x:Name="TxtIcon"
                                Text="⚡"
                                FontSize="10"
+                               Foreground="#FFFFFF"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"/>
                 </Border>
