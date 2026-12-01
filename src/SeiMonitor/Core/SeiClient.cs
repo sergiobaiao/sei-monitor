@@ -64,6 +64,7 @@ public interface ISeiClient : IDisposable
     Task<ProcessDetail> GetProcessDetailsAsync(string idProcedimento, string unidade, string? protocolo, CancellationToken ct)
         => GetProcessDetailsAsync(idProcedimento, unidade, ct);
     Task<string?> ResolveUnitIdAsync(string? sigla, CancellationToken ct = default) => Task.FromResult<string?>(null);
+    Task<List<SeiProcessItem>> ListInboxAsync(string unidade, CancellationToken ct = default) => Task.FromResult(new List<SeiProcessItem>());
     Task<List<SeiAcompanhamentoItem>> ListAcompanhamentosAsync(string unidade, CancellationToken ct = default) => Task.FromResult(new List<SeiAcompanhamentoItem>());
     Task<List<SeiUnidadeItem>> GetUserUnitsAsync(bool forceRefresh = false, CancellationToken ct = default) => Task.FromResult(new List<SeiUnidadeItem>());
     Task<List<SeiOrgaoItem>> FetchOrgaosFromPortalAsync(CancellationToken ct = default) => Task.FromResult(new List<SeiOrgaoItem>(SeiOrgaoItem.DefaultOrgaos));
@@ -833,17 +834,41 @@ public sealed class SeiClient : ISeiClient
         var result = new List<SeiAcompanhamentoItem>();
         foreach (var item in processos)
         {
-            var attrs = item.TryGetProperty("atributos", out var a) && a.ValueKind == JsonValueKind.Object ? a : item;
-            var id = ReadText(attrs, "idProcedimento") ?? ReadText(item, "id");
-            var numero = ReadText(attrs, "numero") ?? ReadText(attrs, "protocoloFormatado") ?? "";
-            if (string.IsNullOrWhiteSpace(id)) continue;
-
-            var sigla = attrs.TryGetProperty("unidade", out var u) && u.ValueKind == JsonValueKind.Object ? ReadText(u, "sigla") : null;
-            var process = new SeiProcessItem(id, numero, ReadText(attrs, "descricao"), ReadText(attrs, "tipoProcesso"), sigla, null, new List<string>());
-            var grupo = grupos.TryGetValue(numero, out var g) ? g : default;
+            if (ParseListedProcess(item) is not { } process) continue;
+            var grupo = grupos.TryGetValue(process.ProtocoloFormatado, out var g) ? g : default;
             result.Add(new SeiAcompanhamentoItem(process, grupo.Id, grupo.Nome));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Caixa da unidade (Controle de Processos do SEI): processos abertos na unidade, recebidos (R) e gerados (G).
+    /// Só WSSEI: a pesquisa (<c>processo/pesquisar</c>) enxerga o órgão inteiro e não serve como caixa.
+    /// </summary>
+    public async Task<List<SeiProcessItem>> ListInboxAsync(string unidade, CancellationToken ct = default)
+    {
+        var baseUrl = _config.SeiWsseiBaseUrl.TrimEnd('/');
+        var result = new Dictionary<string, SeiProcessItem>(StringComparer.Ordinal);
+        foreach (var tipo in new[] { "R", "G" })
+        {
+            foreach (var item in await ListWsseiPagesAsync($"{baseUrl}/processo/listar?tipo={tipo}", unidade, ct).ConfigureAwait(false))
+            {
+                if (ParseListedProcess(item) is { } process)
+                    result.TryAdd(process.IdProcedimento, process);
+            }
+        }
+        return result.Values.ToList();
+    }
+
+    /// <summary>Item das listagens WSSEI de processos (<c>processo/listar*</c>): dados em <c>atributos</c>.</summary>
+    private static SeiProcessItem? ParseListedProcess(JsonElement item)
+    {
+        var attrs = item.TryGetProperty("atributos", out var a) && a.ValueKind == JsonValueKind.Object ? a : item;
+        var id = ReadText(attrs, "idProcedimento") ?? ReadText(item, "id");
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var numero = ReadText(attrs, "numero") ?? ReadText(attrs, "protocoloFormatado") ?? "";
+        var sigla = attrs.TryGetProperty("unidade", out var u) && u.ValueKind == JsonValueKind.Object ? ReadText(u, "sigla") : null;
+        return new SeiProcessItem(id, numero, ReadText(attrs, "descricao"), ReadText(attrs, "tipoProcesso"), sigla, null, new List<string>());
     }
 
     /// <summary>Lê todas as páginas de uma listagem WSSEI (<c>start</c> = número da página, 100 por página).</summary>
@@ -853,7 +878,7 @@ public sealed class SeiClient : ISeiClient
         var items = new List<JsonElement>();
         for (int page = 0; page < 100; page++)
         {
-            var pageUrl = $"{url}?start={page}&limit={pageSize}";
+            var pageUrl = $"{url}{(url.Contains('?') ? '&' : '?')}start={page}&limit={pageSize}";
             using var response = await SendWsseiWithRetryAsync(() => new HttpRequestMessage(HttpMethod.Get, pageUrl), unidade, ct).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or (HttpStatusCode)422)
                 throw new SeiException(SeiErrorCode.AcessoNegado);

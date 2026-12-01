@@ -691,6 +691,29 @@ public class SeiClientTests
     }
 
     [Fact]
+    public async Task ListInboxAsync_ReadsUnitReceivedAndGenerated_NotSearch()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.Setup(r => r.RequestUri!.Query.Contains("tipo=R"), _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"sucesso":true,"total":2,"data":[{"id":1,"atributos":{"idProcedimento":1,"numero":"00349.000458/2026-75"}},{"id":2,"atributos":{"idProcedimento":2,"numero":"00003.011808/2026-30"}}]}""")
+        });
+        handler.Setup(r => r.RequestUri!.Query.Contains("tipo=G"), _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"sucesso":true,"total":2,"data":[{"id":2,"atributos":{"idProcedimento":2,"numero":"00003.011808/2026-30"}},{"id":3,"atributos":{"idProcedimento":3,"numero":"00003.014178/2026-55"}}]}""")
+        });
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var items = await client.ListInboxAsync("110000001");
+
+        Assert.Equal(new[] { "1", "2", "3" }, items.Select(i => i.IdProcedimento));
+        Assert.Equal("00349.000458/2026-75", items[0].ProtocoloFormatado);
+        Assert.DoesNotContain(handler.RequestsReceived, r => r.RequestUri!.AbsolutePath.Contains("pesquisar"));
+        Assert.Contains(handler.RequestsReceived, r => r.RequestUri!.AbsolutePath.EndsWith("/processo/listar") && r.RequestUri.Query.Contains("tipo=R&start=0&limit=100"));
+    }
+
+    [Fact]
     public async Task ResourceDenied_RenewsTokenOnlyOnce()
     {
         var handler = new MockHttpMessageHandler();

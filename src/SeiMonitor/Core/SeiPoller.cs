@@ -210,63 +210,30 @@ public sealed class SeiPoller : ISeiPoller
 
             var candidates = new Dictionary<string, CandidateProcess>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. Carregar processos já cadastrados no SQLite local (Caixa e Acompanhamento Especial)
+            // 1. Cache local: só volta a ser candidato quando a fonte do processo falhar neste ciclo.
+            //    O monitor acompanha unicamente a caixa e o Acompanhamento Especial da unidade configurada.
+            List<MonitoredProcess> cachedProcesses;
             try
             {
-                var dbProcesses = _db.ListMonitoredProcesses();
-                foreach (var p in dbProcesses)
-                {
-                    candidates[p.Id] = new CandidateProcess(
-                        p.Id,
-                        p.ProtocoloFormatado,
-                        p.Descricao,
-                        p.TipoProcesso,
-                        p.Origem,
-                        p.IdGrupoEspecial
-                    );
-                }
+                cachedProcesses = _db.ListMonitoredProcesses();
             }
             catch (Exception ex)
             {
+                cachedProcesses = new List<MonitoredProcess>();
                 _db.Log("WARN", $"Falha ao ler processos do cache SQLite: {Database.SanitizeLogMessage(ex.Message)}");
             }
+            bool inboxOk = false;
+            bool acompanhamentoOk = false;
 
             // 2. Consultar Caixa de Entrada da Unidade no SEI
             try
             {
-                var searchResult = await _client.SearchProcessesAsync(unidade, start: 0, limit: 50, ct).ConfigureAwait(false);
-                if (searchResult?.Items != null)
+                var inbox = await _client.ListInboxAsync(unidade, ct).ConfigureAwait(false);
+                inboxOk = true;
+                foreach (var item in inbox.Where(i => !string.IsNullOrWhiteSpace(i.IdProcedimento)))
                 {
-                    foreach (var item in searchResult.Items)
-                    {
-                        if (string.IsNullOrWhiteSpace(item.IdProcedimento)) continue;
-
-                        if (candidates.TryGetValue(item.IdProcedimento, out var existing))
-                        {
-                            string resolvedOrigem = (existing.Origem == "ACOMPANHAMENTO" || existing.Origem == "AMBOS")
-                                ? "AMBOS"
-                                : "CAIXA_ENTRADA";
-
-                            candidates[item.IdProcedimento] = existing with
-                            {
-                                ProtocoloFormatado = !string.IsNullOrWhiteSpace(item.ProtocoloFormatado) ? item.ProtocoloFormatado : existing.ProtocoloFormatado,
-                                Descricao = item.Descricao ?? existing.Descricao,
-                                TipoProcesso = item.TipoProcesso ?? existing.TipoProcesso,
-                                Origem = resolvedOrigem
-                            };
-                        }
-                        else
-                        {
-                            candidates[item.IdProcedimento] = new CandidateProcess(
-                                item.IdProcedimento,
-                                item.ProtocoloFormatado,
-                                item.Descricao,
-                                item.TipoProcesso,
-                                "CAIXA_ENTRADA",
-                                null
-                            );
-                        }
-                    }
+                    candidates[item.IdProcedimento] = new CandidateProcess(
+                        item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "CAIXA_ENTRADA", null);
                 }
             }
             catch (SeiException ex) when (ex.ErrorCode == SeiErrorCode.NaoConfigurado)
@@ -293,6 +260,7 @@ public sealed class SeiPoller : ISeiPoller
             try
             {
                 var acompanhamentos = await _client.ListAcompanhamentosAsync(unidade, ct).ConfigureAwait(false);
+                acompanhamentoOk = true;
                 foreach (var ac in acompanhamentos)
                 {
                     var item = ac.Process;
@@ -336,6 +304,39 @@ public sealed class SeiPoller : ISeiPoller
                 _db.Log("WARN", $"Erro inesperado ao consultar Acompanhamento Especial: {Database.SanitizeLogMessage(ex.Message)}");
             }
 
+            // 2c. Processo do cache fora das listas: mantém se a fonte dele falhou; senão saiu da unidade e é removido.
+            int removedCount = 0;
+            foreach (var p in cachedProcesses)
+            {
+                if (candidates.ContainsKey(p.Id)) continue;
+                bool keepInbox = !inboxOk && p.Origem is "CAIXA_ENTRADA" or "AMBOS";
+                bool keepAcompanhamento = !acompanhamentoOk && p.Origem is "ACOMPANHAMENTO" or "AMBOS";
+                if (keepInbox || keepAcompanhamento)
+                {
+                    string origem = keepInbox && keepAcompanhamento ? "AMBOS" : keepInbox ? "CAIXA_ENTRADA" : "ACOMPANHAMENTO";
+                    candidates[p.Id] = new CandidateProcess(p.Id, p.ProtocoloFormatado, p.Descricao, p.TipoProcesso, origem,
+                        keepAcompanhamento ? p.IdGrupoEspecial : null);
+                }
+                else if (_db.DeleteMonitoredProcess(p.Id))
+                {
+                    removedCount++;
+                }
+            }
+            // Fonte que falhou não tira a outra origem de quem está na lista que respondeu.
+            foreach (var p in cachedProcesses)
+            {
+                if (!candidates.TryGetValue(p.Id, out var c) || c.Origem == "AMBOS") continue;
+                bool claimsInbox = p.Origem is "CAIXA_ENTRADA" or "AMBOS";
+                bool claimsAcompanhamento = p.Origem is "ACOMPANHAMENTO" or "AMBOS";
+                if ((!inboxOk && claimsInbox && c.Origem == "ACOMPANHAMENTO") ||
+                    (!acompanhamentoOk && claimsAcompanhamento && c.Origem == "CAIXA_ENTRADA"))
+                {
+                    candidates[p.Id] = c with { Origem = "AMBOS", IdGrupoEspecial = c.IdGrupoEspecial ?? p.IdGrupoEspecial };
+                }
+            }
+            if (removedCount > 0)
+                _db.Log("INFO", $"{removedCount} processo(s) fora da unidade {_config.SeiUnidadeSigla} removido(s) do monitoramento.");
+
             // 3. Varredura com verificação leve (limit=1) por processo candidato
             foreach (var candidate in candidates.Values)
             {
@@ -374,13 +375,11 @@ public sealed class SeiPoller : ISeiPoller
                 if (!hasDelta)
                 {
                     // Zero overhead: nenhuma requisição adicional, preserva status local.
-                    // Só grava origem/grupo quando o Acompanhamento Especial do SEI mudou.
-                    string origemAtual = cached!.Origem == candidate.Origem ? cached.Origem : "AMBOS";
-                    string? grupoAtual = candidate.IdGrupoEspecial ?? cached.IdGrupoEspecial;
-                    if (origemAtual != cached.Origem || grupoAtual != cached.IdGrupoEspecial)
+                    // Só grava origem/grupo quando as listas do SEI mudaram.
+                    if (candidate.Origem != cached!.Origem || candidate.IdGrupoEspecial != cached.IdGrupoEspecial)
                     {
-                        cached.Origem = origemAtual;
-                        cached.IdGrupoEspecial = grupoAtual;
+                        cached.Origem = candidate.Origem;
+                        cached.IdGrupoEspecial = candidate.IdGrupoEspecial;
                         _db.UpsertMonitoredProcess(cached);
                     }
                     unchangedCount++;
@@ -461,17 +460,6 @@ public sealed class SeiPoller : ISeiPoller
 
                 bool newReadStatus = !isNew && isUserOwnAction && (cached?.IsReadLocally == true);
 
-                string origemFinal = candidate.Origem;
-                if (cached != null)
-                {
-                    if (cached.Origem == "AMBOS" ||
-                        (cached.Origem == "ACOMPANHAMENTO" && candidate.Origem == "CAIXA_ENTRADA") ||
-                        (cached.Origem == "CAIXA_ENTRADA" && candidate.Origem == "ACOMPANHAMENTO"))
-                    {
-                        origemFinal = "AMBOS";
-                    }
-                }
-
                 var updatedProc = new MonitoredProcess
                 {
                     Id = candidate.Id,
@@ -480,8 +468,8 @@ public sealed class SeiPoller : ISeiPoller
                         .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && p != candidate.Id) ?? candidate.Id,
                     Descricao = detail.Descricao ?? candidate.Descricao ?? cached?.Descricao,
                     TipoProcesso = detail.TipoProcesso ?? candidate.TipoProcesso ?? cached?.TipoProcesso,
-                    Origem = origemFinal,
-                    IdGrupoEspecial = candidate.IdGrupoEspecial ?? cached?.IdGrupoEspecial,
+                    Origem = candidate.Origem,
+                    IdGrupoEspecial = candidate.IdGrupoEspecial,
                     TotalDocumentos = summary.TotalDocumentos,
                     UltimaAtividadeData = lastData,
                     UltimaAtividadeDesc = lastDesc,
