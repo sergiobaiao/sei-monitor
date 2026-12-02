@@ -627,6 +627,38 @@ public class SeiClientTests
     }
 
     [Fact]
+    public async Task T11b_GetProcessDetailsAsync_ReadsDocumentAtributos_AndOpenUnitList()
+    {
+        // Formato real do WSSEI: campos do documento em atributos; unidades abertas em dadosAbertura.lista[].sigla.
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/processo/555", HttpStatusCode.OK, """
+            {"sucesso":true,"data":{"atributos":{"protocoloFormatado":"00003.013052/2026-63",
+             "dadosAbertura":{"info":"Processo aberto somente na unidade SEAD-PI/GAB/NTGD/GES.",
+               "unidades":[{"id":"1","nome":"Núcleo"}],"lista":[{"sigla":"SEAD-PI/GAB/NTGD/GES"}]}}}}
+            """);
+        handler.SetupResponse("/documento/listar/555", HttpStatusCode.OK, """
+            {"sucesso":true,"total":"1","data":[{"id":"27245039","atributos":{"idProtocolo":"27245039",
+             "protocoloFormatado":"0027245039","nomeComposto":"Memorando 10 (0027245039)","tipo":"Memorando",
+             "tipoDocumento":"I","mimeType":"html","idUnidade":"110000001",
+             "status":{"podeVisualizarDocumento":"S","documentoCancelado":"N","documentoSigiloso":"N"}}}]}
+            """);
+        handler.SetupResponse("/atividade/listar", HttpStatusCode.OK, """{"sucesso":true,"total":0,"data":[]}""");
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var detail = await client.GetProcessDetailsAsync("555", "110000001");
+
+        Assert.Equal(new[] { "SEAD-PI/GAB/NTGD/GES" }, detail.UnidadesAbertas);
+        var doc = Assert.Single(detail.Documentos);
+        Assert.Equal("27245039", doc.Id);
+        Assert.Equal("0027245039", doc.ProtocoloFormatado);
+        Assert.Equal("Memorando 10 (0027245039)", doc.NomeComposto);
+        Assert.Equal("Memorando", doc.Tipo);
+        Assert.Equal("110000001", doc.IdUnidade);
+        Assert.True(doc.PodeVisualizar);
+    }
+
+    [Fact]
     public async Task T12_SearchProcesses_OmittedData_ReturnsEmptyList()
     {
         var handler = new MockHttpMessageHandler();
@@ -732,6 +764,78 @@ public class SeiClientTests
         Assert.Equal("00349.000458/2026-75", items[0].ProtocoloFormatado);
         Assert.DoesNotContain(handler.RequestsReceived, r => r.RequestUri!.AbsolutePath.Contains("pesquisar"));
         Assert.Contains(handler.RequestsReceived, r => r.RequestUri!.AbsolutePath.EndsWith("/processo/listar") && r.RequestUri.Query.Contains("tipo=R&start=0&limit=100"));
+    }
+
+    [Fact]
+    public async Task ListUnitUsers_And_AssignProcess_UseWsseiEndpoints()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/usuario/listar", HttpStatusCode.OK, """{"sucesso":true,"total":"2","data":[{"id_usuario":"2","sigla":"zeca","nome":"Zeca"},{"id_usuario":"1","sigla":"ana","nome":"Ana"}]}""");
+        handler.SetupResponse("/processo/atribuir", HttpStatusCode.OK, """{"sucesso":true}""");
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var users = await client.ListUnitUsersAsync("110000001");
+        await client.AssignProcessAsync("00003.000086/2024-26", users[0].Id, "110000001");
+
+        Assert.Equal(new[] { "Ana (ana)", "Zeca (zeca)" }, users.Select(u => u.Exibicao));
+        Assert.Contains(handler.RequestsReceived, r => r.RequestUri!.Query.Contains("unidade=110000001"));
+        var post = Assert.Single(handler.RequestsReceived, r => r.RequestUri!.AbsolutePath.EndsWith("/processo/atribuir"));
+        Assert.Equal(HttpMethod.Post, post.Method);
+    }
+
+    [Fact]
+    public async Task AssignProcess_SucessoFalse_Throws()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/processo/atribuir", HttpStatusCode.OK, """{"sucesso":false,"mensagem":"segredo"}""");
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        await Assert.ThrowsAsync<SeiException>(() => client.AssignProcessAsync("X", "1", "110000001"));
+    }
+
+    [Fact]
+    public async Task ListInboxAsync_ReadsSeiVisualizedFlag()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.Setup(r => r.RequestUri!.Query.Contains("tipo=R"), _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"sucesso":true,"total":3,"data":[ {"id":1,"atributos":{"idProcedimento":1,"numero":"A","status":{"processoAcessadoUnidade":"S","processoAcessadoUsuario":"N"}}}, {"id":2,"atributos":{"idProcedimento":2,"numero":"B","status":{"processoAcessadoUnidade":"N","processoAcessadoUsuario":"N"}}}, {"id":3,"atributos":{"idProcedimento":3,"numero":"C"}}]}""")
+        });
+        handler.Setup(r => r.RequestUri!.Query.Contains("tipo=G"), _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"sucesso":true,"total":0,"data":[]}""")
+        });
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var items = await client.ListInboxAsync("110000001");
+
+        Assert.Equal(new bool?[] { true, false, null }, items.Select(i => i.Visualizado));
+    }
+
+    [Fact]
+    public async Task ListAcompanhamentosAsync_UsesUnitListing_WhenUserListingFails_ResolvingIdByNumber()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.SetupResponse("/autenticar", HttpStatusCode.OK, "{\"sucesso\": true, \"data\": {\"token\": \"tok\"}}");
+        handler.SetupResponse("/processo/listar/meus/acompanhamentos", HttpStatusCode.OK, """{"sucesso":false}""");
+        handler.SetupResponse("/acompanhamentoespecial/listar", HttpStatusCode.OK, """
+            {"sucesso":true,"total":1,"data":[{"idAcompanhamento":5,"idGrupoAcompanhamento":7,"nomeGrupoAcompanhamento":"Contratos",
+             "idProtocolo":"","protocoloFormatado":"00002.000100/2026-00","nomeTipoProcedimento":"Licitação"}]}
+            """);
+        handler.SetupResponse("/processo/pesquisar", HttpStatusCode.OK, """
+            {"sucesso":true,"total":2,"data":[
+              {"idProcedimento":999,"protocoloFormatadoProcedimento":"00002.000999/2026-00"},
+              {"idProcedimento":100,"protocoloFormatadoProcedimento":"00002.000100/2026-00"}]}
+            """);
+        using var client = new SeiClient(_config, _db, handler, ("usuario.servico", "senha123"));
+
+        var item = Assert.Single(await client.ListAcompanhamentosAsync("110000001"));
+
+        Assert.Equal(("100", "00002.000100/2026-00", "Licitação"), (item.Process.IdProcedimento, item.Process.ProtocoloFormatado, item.Process.TipoProcesso));
+        Assert.Equal(("7", "Contratos"), (item.GrupoId, item.GrupoNome));
     }
 
     [Fact]

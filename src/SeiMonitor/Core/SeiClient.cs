@@ -65,6 +65,9 @@ public interface ISeiClient : IDisposable
         => GetProcessDetailsAsync(idProcedimento, unidade, ct);
     Task<string?> ResolveUnitIdAsync(string? sigla, CancellationToken ct = default) => Task.FromResult<string?>(null);
     Task<List<SeiProcessItem>> ListInboxAsync(string unidade, CancellationToken ct = default) => Task.FromResult(new List<SeiProcessItem>());
+    Task<HashSet<string>> ListAssignedToMeAsync(string unidade, CancellationToken ct = default) => Task.FromResult(new HashSet<string>());
+    Task<List<SeiUsuarioItem>> ListUnitUsersAsync(string unidade, CancellationToken ct = default) => Task.FromResult(new List<SeiUsuarioItem>());
+    Task AssignProcessAsync(string numeroProcesso, string idUsuario, string unidade, CancellationToken ct = default) => throw new NotSupportedException();
     Task<List<SeiAcompanhamentoItem>> ListAcompanhamentosAsync(string unidade, CancellationToken ct = default) => Task.FromResult(new List<SeiAcompanhamentoItem>());
     Task<List<SeiUnidadeItem>> GetUserUnitsAsync(bool forceRefresh = false, CancellationToken ct = default) => Task.FromResult(new List<SeiUnidadeItem>());
     Task<List<SeiOrgaoItem>> FetchOrgaosFromPortalAsync(CancellationToken ct = default) => Task.FromResult(new List<SeiOrgaoItem>(SeiOrgaoItem.DefaultOrgaos));
@@ -689,8 +692,7 @@ public sealed class SeiClient : ISeiClient
     private static SeiProcessItem? ParseWsseiProcessItem(JsonElement elem)
     {
         string id = "";
-        if (elem.TryGetProperty("idProcedimento", out var pId)) id = pId.GetString() ?? "";
-        else if (elem.TryGetProperty("id", out var pId2)) id = pId2.GetString() ?? "";
+        id = ReadText(elem, "idProcedimento") ?? ReadText(elem, "id") ?? "";
 
         string protocolo = "";
         if (elem.TryGetProperty("protocoloFormatadoProcedimento", out var pProt)) protocolo = pProt.GetString() ?? "";
@@ -726,19 +728,7 @@ public sealed class SeiClient : ISeiClient
             nivel = ReadInt32(nProp);
         }
 
-        var unidadesAbertas = new List<string>();
-        JsonElement unidadesEl = default;
-        if (elem.TryGetProperty("dadosAbertura", out var daProp) && daProp.TryGetProperty("unidades", out unidadesEl))
-        {
-            if (unidadesEl.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var u in unidadesEl.EnumerateArray())
-                {
-                    if (u.ValueKind == JsonValueKind.String) unidadesAbertas.Add(u.GetString() ?? "");
-                    else if (u.ValueKind == JsonValueKind.Object && u.TryGetProperty("sigla", out var usProp)) unidadesAbertas.Add(usProp.GetString() ?? "");
-                }
-            }
-        }
+        var unidadesAbertas = ReadOpenUnits(elem);
 
         return new SeiProcessItem(id, protocolo, desc, tipo, sigla, nivel, unidadesAbertas);
     }
@@ -806,39 +796,98 @@ public sealed class SeiClient : ISeiClient
     }
 
     /// <summary>
-    /// Processos em Acompanhamento Especial do usuário (WSSEI <c>processo/listar/meus/acompanhamentos</c>),
-    /// com o grupo vindo de <c>acompanhamentoespecial/listar</c>. A SEAD não tem equivalente.
+    /// Acompanhamento Especial da unidade (<c>acompanhamentoespecial/listar</c>, com grupo) somado ao do usuário
+    /// (<c>processo/listar/meus/acompanhamentos</c>). Basta uma das duas responder. A SEAD não tem equivalente.
     /// </summary>
     public async Task<List<SeiAcompanhamentoItem>> ListAcompanhamentosAsync(string unidade, CancellationToken ct = default)
     {
         var baseUrl = _config.SeiWsseiBaseUrl.TrimEnd('/');
-        var processos = await ListWsseiPagesAsync($"{baseUrl}/processo/listar/meus/acompanhamentos", unidade, ct).ConfigureAwait(false);
+        var porNumero = new Dictionary<string, SeiAcompanhamentoItem>(StringComparer.Ordinal);
+        SeiException? falha = null;
 
-        // Grupo por número do processo. Sem grupo não impede o monitoramento.
-        var grupos = new Dictionary<string, (string Id, string? Nome)>(StringComparer.Ordinal);
+        // 1. Do usuário: traz o processo completo (id, tipo, descrição), sem grupo.
         try
         {
-            foreach (var item in await ListWsseiPagesAsync($"{baseUrl}/acompanhamentoespecial/listar", unidade, ct).ConfigureAwait(false))
+            foreach (var item in await ListWsseiPagesAsync($"{baseUrl}/processo/listar/meus/acompanhamentos", unidade, ct).ConfigureAwait(false))
             {
-                var numero = ReadText(item, "protocoloFormatado");
-                var grupoId = ReadText(item, "idGrupoAcompanhamento");
-                if (numero != null && grupoId != null)
-                    grupos[numero] = (grupoId, ReadText(item, "nomeGrupoAcompanhamento"));
+                if (ParseListedProcess(item) is { } process && process.ProtocoloFormatado.Length > 0)
+                    porNumero[process.ProtocoloFormatado] = new SeiAcompanhamentoItem(process, null, null);
             }
         }
         catch (SeiException ex) when (ex.ErrorCode != SeiErrorCode.NaoConfigurado)
         {
-            _db.Log("WARN", $"Grupos de Acompanhamento Especial indisponíveis: {ex.SafeErrorCode}");
+            falha = ex;
+            _db.Log("WARN", $"Acompanhamento Especial do usuário indisponível: {ex.SafeErrorCode}");
         }
 
-        var result = new List<SeiAcompanhamentoItem>();
-        foreach (var item in processos)
+        // 2. Da unidade (o que a tela do SEI mostra): número, tipo e grupo; o id pode faltar.
+        List<JsonElement> daUnidade;
+        try
         {
-            if (ParseListedProcess(item) is not { } process) continue;
-            var grupo = grupos.TryGetValue(process.ProtocoloFormatado, out var g) ? g : default;
-            result.Add(new SeiAcompanhamentoItem(process, grupo.Id, grupo.Nome));
+            daUnidade = await ListWsseiPagesAsync($"{baseUrl}/acompanhamentoespecial/listar", unidade, ct).ConfigureAwait(false);
         }
-        return result;
+        catch (SeiException ex) when (ex.ErrorCode != SeiErrorCode.NaoConfigurado)
+        {
+            _db.Log("WARN", $"Acompanhamento Especial da unidade indisponível: {ex.SafeErrorCode}");
+            if (falha != null) throw;
+            return porNumero.Values.ToList();
+        }
+
+        foreach (var item in daUnidade)
+        {
+            var numero = ReadText(item, "protocoloFormatado");
+            if (string.IsNullOrWhiteSpace(numero)) continue;
+            var grupoId = ReadText(item, "idGrupoAcompanhamento");
+            var grupoNome = ReadText(item, "nomeGrupoAcompanhamento");
+            var observacao = ReadText(item, "observacao");
+
+            if (porNumero.TryGetValue(numero, out var existente))
+            {
+                porNumero[numero] = existente with { GrupoId = grupoId, GrupoNome = grupoNome, Observacao = observacao };
+                continue;
+            }
+
+            // O WSSEI devolve idProtocolo vazio nesta listagem: aí o id vem da pesquisa pelo número.
+            var id = ReadText(item, "idProtocolo");
+            if (string.IsNullOrWhiteSpace(id)) id = await FindProcessIdByNumberAsync(numero, unidade, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            var process = new SeiProcessItem(id, numero, null, ReadText(item, "nomeTipoProcedimento"), null, null, new List<string>());
+            porNumero[numero] = new SeiAcompanhamentoItem(process, grupoId, grupoNome, observacao);
+        }
+        return porNumero.Values.ToList();
+    }
+
+    private readonly Dictionary<string, string> _idPorNumero = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Id interno a partir do número: cache local, depois a pesquisa do SEI com o número exato.
+    /// Null quando a conta não enxerga o processo.
+    /// </summary>
+    private async Task<string?> FindProcessIdByNumberAsync(string numero, string unidade, CancellationToken ct)
+    {
+        if (_idPorNumero.TryGetValue(numero, out var known)) return known;
+        var cached = _db.ListMonitoredProcesses().FirstOrDefault(p => p.ProtocoloFormatado == numero);
+        if (cached != null) return _idPorNumero[numero] = cached.Id;
+
+        var baseUrl = _config.SeiWsseiBaseUrl.TrimEnd('/');
+        var url = $"{baseUrl}/processo/pesquisar?palavrasChave={Uri.EscapeDataString(numero)}&start=0&limit=50";
+        try
+        {
+            using var response = await SendWsseiWithRetryAsync(() => new HttpRequestMessage(HttpMethod.Get, url), unidade, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
+            ValidateWsseiResponse(doc.RootElement, isSearch: true);
+            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) return null;
+            // A pesquisa devolve também documentos que citam o número: só vale o processo com o número exato.
+            var match = data.EnumerateArray().Select(ParseWsseiProcessItem)
+                .FirstOrDefault(p => p != null && p.ProtocoloFormatado == numero && !string.IsNullOrWhiteSpace(p.IdProcedimento));
+            return match == null ? null : _idPorNumero[numero] = match.IdProcedimento;
+        }
+        catch (Exception ex) when (ex is SeiException or JsonException or InvalidOperationException)
+        {
+            _db.Log("WARN", $"Não foi possível localizar o processo {numero} do Acompanhamento Especial.");
+            return null;
+        }
     }
 
     /// <summary>
@@ -860,6 +909,43 @@ public sealed class SeiClient : ISeiClient
         return result.Values.ToList();
     }
 
+    /// <summary>Ids dos processos da caixa atribuídos ao usuário logado (<c>processo/listar?apenasMeus=S</c>).</summary>
+    public async Task<HashSet<string>> ListAssignedToMeAsync(string unidade, CancellationToken ct = default)
+    {
+        var baseUrl = _config.SeiWsseiBaseUrl.TrimEnd('/');
+        var items = await ListWsseiPagesAsync($"{baseUrl}/processo/listar?apenasMeus=S", unidade, ct).ConfigureAwait(false);
+        return items.Select(ParseListedProcess).OfType<SeiProcessItem>().Select(p => p.IdProcedimento).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Usuários da unidade (<c>usuario/listar?unidade=</c>), por nome.</summary>
+    public async Task<List<SeiUsuarioItem>> ListUnitUsersAsync(string unidade, CancellationToken ct = default)
+    {
+        var baseUrl = _config.SeiWsseiBaseUrl.TrimEnd('/');
+        var items = await ListWsseiPagesAsync($"{baseUrl}/usuario/listar?unidade={Uri.EscapeDataString(unidade)}", unidade, ct).ConfigureAwait(false);
+        return items
+            .Select(i => new SeiUsuarioItem(ReadText(i, "id_usuario") ?? ReadText(i, "id") ?? "", ReadText(i, "sigla") ?? "", ReadText(i, "nome") ?? ""))
+            .Where(u => u.Id.Length > 0)
+            .DistinctBy(u => u.Id)
+            .OrderBy(u => u.Exibicao, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Atribui o processo a um usuário da unidade (<c>POST processo/atribuir</c>).</summary>
+    public async Task AssignProcessAsync(string numeroProcesso, string idUsuario, string unidade, CancellationToken ct = default)
+    {
+        var url = $"{_config.SeiWsseiBaseUrl.TrimEnd('/')}/processo/atribuir";
+        using var response = await SendWsseiWithRetryAsync(() => new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["numeroProcesso"] = numeroProcesso, ["usuario"] = idUsuario })
+        }, unidade, ct).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or (HttpStatusCode)422)
+            throw new SeiException(SeiErrorCode.AcessoNegado);
+        if (!response.IsSuccessStatusCode)
+            throw new SeiException(SeiErrorCode.Indisponivel);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
+        ValidateWsseiResponse(doc.RootElement); // nunca lê mensagem/exception
+    }
+
     /// <summary>Item das listagens WSSEI de processos (<c>processo/listar*</c>): dados em <c>atributos</c>.</summary>
     private static SeiProcessItem? ParseListedProcess(JsonElement item)
     {
@@ -868,7 +954,12 @@ public sealed class SeiClient : ISeiClient
         if (string.IsNullOrWhiteSpace(id)) return null;
         var numero = ReadText(attrs, "numero") ?? ReadText(attrs, "protocoloFormatado") ?? "";
         var sigla = attrs.TryGetProperty("unidade", out var u) && u.ValueKind == JsonValueKind.Object ? ReadText(u, "sigla") : null;
-        return new SeiProcessItem(id, numero, ReadText(attrs, "descricao"), ReadText(attrs, "tipoProcesso"), sigla, null, new List<string>());
+        // Caixa do SEI: preto = visualizado na unidade, vermelho = não visualizado (processoAcessadoUnidade).
+        bool? visualizado = attrs.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Object &&
+                            (ReadText(st, "processoAcessadoUnidade") ?? ReadText(st, "processoAcessadoUsuario")) is { } acessado
+            ? acessado == "S"
+            : null;
+        return new SeiProcessItem(id, numero, ReadText(attrs, "descricao"), ReadText(attrs, "tipoProcesso"), sigla, null, new List<string>(), visualizado);
     }
 
     /// <summary>Lê todas as páginas de uma listagem WSSEI (<c>start</c> = número da página, 100 por página).</summary>
@@ -1139,14 +1230,7 @@ public sealed class SeiClient : ISeiClient
                     stP.TryGetProperty("nivelAcessoGlobal", out var nP) && ReadInt32(nP) is int nVal)
                     nivelAcesso = nVal;
 
-                if (target.TryGetProperty("dadosAbertura", out var daP) && daP.TryGetProperty("unidades", out var uArr) && uArr.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var u in uArr.EnumerateArray())
-                    {
-                        if (u.ValueKind == JsonValueKind.String) unidadesAbertas.Add(u.GetString() ?? "");
-                        else if (u.ValueKind == JsonValueKind.Object && u.TryGetProperty("sigla", out var usP)) unidadesAbertas.Add(usP.GetString() ?? "");
-                    }
-                }
+                unidadesAbertas = ReadOpenUnits(target);
         }
 
         // 2. Documentos e 3. andamentos: todas as páginas (processo pode ter mais de 100 de cada).
@@ -1168,9 +1252,32 @@ public sealed class SeiClient : ISeiClient
         );
     }
 
-    private static SeiDocumentItem ParseWsseiDocument(JsonElement item)
+    /// <summary>
+    /// Siglas de <c>dadosAbertura</c>: <c>lista[].sigla</c>; senão <c>unidades[]</c> (texto, sigla ou nome).
+    /// </summary>
+    private static List<string> ReadOpenUnits(JsonElement elem)
     {
-        string docId = ReadText(item, "id") ?? "";
+        var result = new List<string>();
+        if (!elem.TryGetProperty("dadosAbertura", out var da) || da.ValueKind != JsonValueKind.Object) return result;
+        foreach (var key in new[] { "lista", "unidades" })
+        {
+            if (!da.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array) continue;
+            foreach (var u in arr.EnumerateArray())
+            {
+                var sigla = u.ValueKind == JsonValueKind.String ? u.GetString()
+                    : u.ValueKind == JsonValueKind.Object ? ReadText(u, "sigla") ?? ReadText(u, "nome") : null;
+                if (!string.IsNullOrWhiteSpace(sigla)) result.Add(sigla.Trim());
+            }
+            if (result.Count > 0) break;
+        }
+        return result;
+    }
+
+    private static SeiDocumentItem ParseWsseiDocument(JsonElement listed)
+    {
+        // documento/listar traz os campos em atributos; o id fica fora.
+        var item = listed.TryGetProperty("atributos", out var attrs) && attrs.ValueKind == JsonValueKind.Object ? attrs : listed;
+        string docId = ReadText(listed, "id") ?? "";
         if (string.IsNullOrEmpty(docId)) docId = ReadText(item, "idProtocolo") ?? "";
 
         string docProt = item.TryGetProperty("protocoloFormatado", out var dPr) ? dPr.GetString() ?? "" : "";
@@ -1178,7 +1285,7 @@ public sealed class SeiClient : ISeiClient
         string docTipo = item.TryGetProperty("tipo", out var dtP) ? dtP.GetString() ?? "" : "";
         string mime = item.TryGetProperty("mimeType", out var mP) ? mP.GetString() ?? "" : "";
         string tipoDoc = item.TryGetProperty("tipoDocumento", out var tdP) ? tdP.GetString() ?? "" : "";
-        string? idUnidade = item.TryGetProperty("idUnidade", out var iuP) ? iuP.GetString() : null;
+        string? idUnidade = ReadText(item, "idUnidade");
 
         bool podeVisualizar = true;
         bool cancelado = false;

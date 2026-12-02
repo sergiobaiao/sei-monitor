@@ -149,7 +149,21 @@
                     <TextBlock Text="📋" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center"/>
                     <StackPanel Grid.Column="1" Cursor="Hand" MouseLeftButtonUp="OnProcessCardClick">
                         <WrapPanel>
-                            <TextBlock Text="{Binding ProtocoloFormatado}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource Fg}"/>
+                            <TextBlock Text="{Binding ProtocoloFormatado}" FontSize="13">
+                                <TextBlock.Style>
+                                    <!-- Não lido: negrito e vermelho. Lido: normal. -->
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontWeight" Value="Normal"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsReadLocally}" Value="False">
+                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource UrgentBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="{Binding TipoProcessoExibido}" FontSize="12" Foreground="{DynamicResource FgMuted}" Margin="8,0,0,0"/>
                             <TextBlock Text="🎯 Para você" FontSize="11" Foreground="{DynamicResource PillDestinedBrush}" Margin="8,0,0,0"
                                        Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}"/>
@@ -163,20 +177,28 @@
                         <TextBlock Text="{Binding TotalDocumentos, StringFormat={}{0} documento(s)}" FontSize="11"
                                    HorizontalAlignment="Right" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,4"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Click="OnToggleReadRowClick" Margin="0,0,4,0">
+                            <Button Click="OnToggleReadRowClick" Margin="0,0,4,0" FontSize="14" MinWidth="34">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
-                                        <Setter Property="Content" Value="Marcar como lido"/>
+                                        <Setter Property="Content" Value="✓"/>
+                                        <Setter Property="ToolTip" Value="Marcar como lido"/>
+                                        <Setter Property="AutomationProperties.Name" Value="Marcar como lido"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsReadLocally}" Value="True">
-                                                <Setter Property="Content" Value="Marcar como não lido"/>
+                                                <Setter Property="Content" Value="↺"/>
+                                                <Setter Property="ToolTip" Value="Marcar como não lido"/>
+                                                <Setter Property="AutomationProperties.Name" Value="Marcar como não lido"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Button.Style>
                             </Button>
-                            <Button Content="Abrir no SEI" Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenInSeiRowClick" Margin="0,0,4,0"/>
-                            <Button Content="Detalhes" Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenDetailRowClick"/>
+                            <Button Content="👤" ToolTip="Atribuir a um usuário da unidade" AutomationProperties.Name="Atribuir a um usuário da unidade"
+                                    Style="{StaticResource SecondaryButtonStyle}" Click="OnAssignRowClick" Margin="0,0,4,0" FontSize="14" MinWidth="34"/>
+                            <Button Content="🌐" ToolTip="Abrir no SEI" AutomationProperties.Name="Abrir no SEI"
+                                    Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenInSeiRowClick" Margin="0,0,4,0" FontSize="14" MinWidth="34"/>
+                            <Button Content="🔍" ToolTip="Detalhes do processo" AutomationProperties.Name="Detalhes do processo"
+                                    Style="{StaticResource SecondaryButtonStyle}" Click="OnOpenDetailRowClick" FontSize="14" MinWidth="34"/>
                         </StackPanel>
                     </StackPanel>
                 </Grid>
@@ -247,7 +269,7 @@
                                         <TextBlock Text="PROCESSOS MONITORADOS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillMonitoredBrush}"/>
                                     </StackPanel>
                                     <TextBlock x:Name="TxtCardMonitored" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <TextBlock Text="Total registrados no banco local" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
+                                    <TextBlock x:Name="TxtCardMonitoredSource" Text="Caixa de Entrada + Acompanhamento Especial" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
@@ -256,10 +278,10 @@
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="⚡" FontSize="16" Margin="0,0,6,0"/>
-                                        <TextBlock Text="NOVOS ANDAMENTOS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillNewDocsBrush}"/>
+                                        <TextBlock Text="PROCESSOS NÃO LIDOS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillNewDocsBrush}"/>
                                     </StackPanel>
                                     <TextBlock x:Name="TxtCardNewActivities" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <TextBlock Text="Processos não lidos pelo usuário" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Na Caixa de Entrada, em vermelho no SEI" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
 
@@ -268,10 +290,10 @@
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="🎯" FontSize="16" Margin="0,0,6,0"/>
-                                        <TextBlock Text="DESTINADOS A VOCÊ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillDestinedBrush}"/>
+                                        <TextBlock Text="ATRIBUÍDOS A VOCÊ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillDestinedBrush}"/>
                                     </StackPanel>
                                     <TextBlock x:Name="TxtCardDestined" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <TextBlock Text="Match de palavras-chave / UPN" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Atribuídos a você no SEI" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
 
@@ -280,10 +302,10 @@
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="⚠️" FontSize="16" Margin="0,0,6,0"/>
-                                        <TextBlock Text="ATENÇÃO GINFO (COLEGA)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillAttentionBrush}"/>
+                                        <TextBlock x:Name="TxtCardAttentionTitle" Text="GERAL DA UNIDADE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillAttentionBrush}"/>
                                     </StackPanel>
                                     <TextBlock x:Name="TxtCardAttention" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <TextBlock Text="Aberto por colega sem despacho" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Na caixa, não atribuídos ou atribuídos a outros" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
@@ -308,7 +330,7 @@
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
                                         <RadioButton x:Name="RbFilterAll" Content="Todos" GroupName="InboxFilters" IsChecked="True"
                                                      Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                        <RadioButton x:Name="RbFilterDestined" Content="🎯 Para Você" GroupName="InboxFilters"
+                                        <RadioButton x:Name="RbFilterDestined" Content="🎯 Atribuídos" GroupName="InboxFilters"
                                                      Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                         <RadioButton x:Name="RbFilterThirdParty" Content="⚠️ Colega abriu" GroupName="InboxFilters"
                                                      Checked="OnFilterRadioChanged" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -407,14 +429,55 @@
 
                             <DataGrid Grid.Row="1" x:Name="DgGroupProcesses" AutoGenerateColumns="False" IsReadOnly="True"
                                       SelectionMode="Single" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
-                                      Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderBrush}"
-                                      BorderThickness="1" RowHeight="38">
+                                      Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}"
+                                      BorderThickness="1" MinRowHeight="44" AlternationCount="2" CanUserSortColumns="True"
+                                      HorizontalScrollBarVisibility="Auto" ColumnWidth="SizeToHeader">
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                        <Setter Property="ToolTip" Value="{Binding TipoProcessoExibido}"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                                                <Setter Property="Background" Value="{DynamicResource Bg2}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Bg3}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Bg3}"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="NÚMERO SEI" Binding="{Binding ProtocoloFormatado}" Width="210" FontWeight="Bold"/>
-                                    <DataGridTextColumn Header="TIPO" Binding="{Binding TipoProcessoExibido}" Width="160"/>
-                                    <DataGridTextColumn Header="ÚLTIMO ANDAMENTO" Binding="{Binding UltimaAtividadeExibida}" Width="*"/>
-                                    <DataGridTextColumn Header="DATA" Binding="{Binding UltimaAtividadeData}" Width="130"/>
-                                    <DataGridTemplateColumn Header="AÇÕES" Width="140">
+                                    <DataGridTextColumn Header="NÚMERO SEI" Binding="{Binding ProtocoloFormatado}" Width="170" MinWidth="170" FontWeight="Bold"/>
+                                    <DataGridTextColumn Header="OBSERVAÇÃO / DESCRIÇÃO" Binding="{Binding ObservacaoOuDescricao}" Width="2*" MinWidth="240">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="GERADOR" Binding="{Binding UsuarioGerador}" Width="150" MinWidth="120"/>
+                                    <DataGridTemplateColumn Header="ÚLTIMA MOVIMENTAÇÃO" Width="1.5*" MinWidth="220" SortMemberPath="UltimaAtividadeOrdem">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel VerticalAlignment="Center" Margin="4,2">
+                                                    <TextBlock Text="{Binding UltimaAtividadeData}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FgMuted}"/>
+                                                    <TextBlock Text="{Binding UltimaAtividadeExibida}" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="UNIDADE ATUAL" Binding="{Binding UnidadeAtual}" Width="170" MinWidth="150">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTemplateColumn Header="AÇÕES" Width="130" MinWidth="130" CanUserSort="False">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -537,14 +600,10 @@
                         <!-- Card 3: Identificação & Heurísticas -->
                         <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
                             <StackPanel>
-                                <TextBlock Text="👤 Identificação &amp; Palavras-chave do Usuário" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Fg}" Margin="0,0,0,10"/>
-                                <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="👤 Identificação do Usuário" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Fg}" Margin="0,0,0,10"/>
+                                <StackPanel>
                                     <TextBlock Text="Nome de Usuário / Matrícula / UPN (Identificação para 'Aberto por Colega'):" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
                                     <TextBox x:Name="TxtCfgNomeUsuario" Height="28" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="Palavras-chave para Heurística 'Destinado a Você' (separadas por vírgula):" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="0,0,0,3"/>
-                                    <TextBox x:Name="TxtCfgKeywords" Height="50" TextWrapping="Wrap" AcceptsReturn="True" Background="{DynamicResource Bg2}" Foreground="{DynamicResource Fg}" BorderBrush="{DynamicResource BorderBrush}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -586,7 +645,12 @@
                                     <StackPanel Grid.Column="0">
                                         <CheckBox x:Name="ChkCfgDesktopFence" Content="Habilitar Widget Desktop Fence" Foreground="{DynamicResource Fg}" Margin="0,0,0,6"/>
                                         <CheckBox x:Name="ChkCfgTaskbarWidget" Content="Habilitar Widget da Barra de Tarefas" Foreground="{DynamicResource Fg}" Margin="0,0,0,6"/>
-                                        <CheckBox x:Name="ChkCfgStartWithWindows" Content="Iniciar com o Windows" Foreground="{DynamicResource Fg}"/>
+                                        <CheckBox x:Name="ChkCfgStartWithWindows" Content="Iniciar com o Windows" Foreground="{DynamicResource Fg}" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkCfgSyncInbox" Content="Sincronizar todos os processos da Caixa de Entrada" Foreground="{DynamicResource Fg}" Margin="0,0,0,6"
+                                                  Click="OnSyncInboxClick"
+                                                  ToolTip="Desmarcado: processos já na caixa ficam em cache; só entradas e saídas da caixa são verificadas."/>
+                                        <CheckBox x:Name="ChkCfgToastNewInbox" Content="Notificar novos processos da caixa (toast persistente)" Foreground="{DynamicResource Fg}" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkCfgMonitorAcompanhamento" Content="Monitorar movimentações do Acompanhamento Especial" Foreground="{DynamicResource Fg}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1">
                                         <CheckBox x:Name="ChkCfgStartMinimized" Content="Iniciar minimizado na bandeja" Foreground="{DynamicResource Fg}" Margin="0,0,0,6"/>
@@ -605,6 +669,8 @@
                         <StackPanel Orientation="Horizontal">
                             <Button Content="💾 Salvar Todas as Configurações" Style="{StaticResource PrimaryButtonStyle}" Click="OnSaveAllSettingsClick" Margin="0,0,8,0"/>
                             <Button Content="🧪 Testar Conexão com SEI" Style="{StaticResource SecondaryButtonStyle}" Click="OnTestConnectionClick" Margin="0,0,8,0"/>
+                            <Button Content="🔔 Testar toast" Style="{StaticResource SecondaryButtonStyle}" Click="OnTestToastClick" Margin="0,0,8,0"
+                                    ToolTip="Mostra uma notificação persistente com um processo monitorado"/>
                             <Button x:Name="BtnCheckUpdates" Content="Verificar atualizações" Style="{StaticResource SecondaryButtonStyle}" Click="OnCheckUpdatesClick"/>
                         </StackPanel>
                     </StackPanel>

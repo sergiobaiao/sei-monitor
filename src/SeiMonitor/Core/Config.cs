@@ -286,6 +286,27 @@ public sealed class Config : INotifyPropertyChanged
         set => SetBool("taskbar_widget_enabled", value);
     }
 
+    /// <summary>Consulta a cada ciclo todos os processos da caixa (padrão não: só entradas e saídas da caixa).</summary>
+    public bool SyncInboxProcesses
+    {
+        get => Bool("sync_inbox_processes", false);
+        set => SetBool("sync_inbox_processes", value);
+    }
+
+    /// <summary>Toast persistente quando um processo novo entra na caixa (padrão sim).</summary>
+    public bool ToastNewInboxProcesses
+    {
+        get => Bool("toast_new_inbox_processes", true);
+        set => SetBool("toast_new_inbox_processes", value);
+    }
+
+    /// <summary>Monitora os processos em Acompanhamento Especial da unidade (padrão sim).</summary>
+    public bool MonitorAcompanhamento
+    {
+        get => Bool("monitor_acompanhamento", true);
+        set => SetBool("monitor_acompanhamento", value);
+    }
+
     public bool StartMinimized
     {
         get => Bool("start_minimized", false);

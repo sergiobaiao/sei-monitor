@@ -5,6 +5,7 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
+        Foreground="{DynamicResource Fg}"
         ResizeMode="NoResize"
         ShowActivated="False"
         ShowInTaskbar="False"
@@ -119,20 +120,20 @@
                             <TextBlock Text="NOVOS" FontSize="7" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
-                    <!-- Pill Para Mim -->
-                    <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillDestinedBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
+                    <!-- Pill Atribuídos ao usuário -->
+                    <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="🎯" FontSize="10" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCntDestined" Text="0" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="PARA MIM" FontSize="7" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="ATRIBUÍDOS" FontSize="7" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
-                    <!-- Pill Terceiros -->
+                    <!-- Pill Geral: caixa sem atribuição ao usuário -->
                     <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillAttentionBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="👁️" FontSize="10" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCntAttention" Text="0" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="TERCEIROS" FontSize="7" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="GERAL" FontSize="7" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                 </UniformGrid>
@@ -154,7 +155,19 @@
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <DockPanel Grid.Row="0">
-                                            <TextBlock Text="{Binding ProtocoloFormatado}" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource Fg}"/>
+                                            <TextBlock Text="{Binding ProtocoloFormatado}" FontWeight="Bold" FontSize="11">
+                                                <!-- Não lido em vermelho -->
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsReadLocally}" Value="False">
+                                                                <Setter Property="Foreground" Value="{DynamicResource UrgentBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Text="🎯" Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}"
                                                        Foreground="{DynamicResource Fg}" FontSize="10" Margin="4,0,0,0" ToolTip="Destinado a você"/>
                                         </DockPanel>

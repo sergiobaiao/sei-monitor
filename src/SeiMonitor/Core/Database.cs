@@ -127,6 +127,28 @@ public sealed class Database : IDisposable
             CREATE INDEX IF NOT EXISTS idx_logs_level ON app_logs(level);
             """;
         cmd.ExecuteNonQuery();
+        MigrateMonitoredProcessColumns(conn);
+    }
+
+    /// <summary>Colunas novas da 1.6.0. Na primeira vez também descarta o cache de detalhe gravado com o parser antigo de documentos.</summary>
+    private static void MigrateMonitoredProcessColumns(SqliteConnection conn)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var info = conn.CreateCommand())
+        {
+            info.CommandText = "PRAGMA table_info(monitored_processes)";
+            using var r = info.ExecuteReader();
+            while (r.Read()) existing.Add(r.GetString(1));
+        }
+        if (existing.Contains("unidade_atual")) return;
+        using var alter = conn.CreateCommand();
+        alter.CommandText = """
+            ALTER TABLE monitored_processes ADD COLUMN observacao TEXT;
+            ALTER TABLE monitored_processes ADD COLUMN usuario_gerador TEXT;
+            ALTER TABLE monitored_processes ADD COLUMN unidade_atual TEXT;
+            DELETE FROM process_detail_cache;
+            """;
+        alter.ExecuteNonQuery();
     }
 
     // --- Settings CRUD ---
@@ -185,11 +207,13 @@ public sealed class Database : IDisposable
             INSERT INTO monitored_processes (
                 id, protocolo_formatado, descricao, tipo_processo, origem, id_grupo_especial,
                 total_documentos, ultima_atividade_data, ultima_atividade_desc, ultimo_usuario_nome,
-                aberto_por_terceiro, destinado_ao_usuario, updated_at
+                aberto_por_terceiro, destinado_ao_usuario, updated_at,
+                observacao, usuario_gerador, unidade_atual
             ) VALUES (
                 $id, $proto, $desc, $tipo, $origem, $grupo,
                 $totDocs, $data, $atDesc, $usuario,
-                $aberto, $dest, $upAt
+                $aberto, $dest, $upAt,
+                $obs, $gerador, $unidadeAtual
             )
             ON CONFLICT(id) DO UPDATE SET
                 protocolo_formatado = excluded.protocolo_formatado,
@@ -203,7 +227,10 @@ public sealed class Database : IDisposable
                 ultimo_usuario_nome = excluded.ultimo_usuario_nome,
                 aberto_por_terceiro = excluded.aberto_por_terceiro,
                 destinado_ao_usuario = excluded.destinado_ao_usuario,
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at,
+                observacao = excluded.observacao,
+                usuario_gerador = excluded.usuario_gerador,
+                unidade_atual = excluded.unidade_atual
             """;
 
         // Defesa ativa inegociável: limita tamanho de campos para nunca persistir corpo de documento
@@ -225,6 +252,9 @@ public sealed class Database : IDisposable
         cmd.Parameters.AddWithValue("$aberto", proc.AbertoPorTerceiro ? 1 : 0);
         cmd.Parameters.AddWithValue("$dest", proc.DestinadoAoUsuario ? 1 : 0);
         cmd.Parameters.AddWithValue("$upAt", proc.UpdatedAt ?? DateTime.UtcNow.ToString("o"));
+        cmd.Parameters.AddWithValue("$obs", (object?)(proc.Observacao is { Length: > 500 } o ? o[..500] : proc.Observacao) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$gerador", (object?)proc.UsuarioGerador ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$unidadeAtual", (object?)proc.UnidadeAtual ?? DBNull.Value);
 
         cmd.ExecuteNonQuery();
     }
@@ -238,7 +268,8 @@ public sealed class Database : IDisposable
                    p.id_grupo_especial, p.total_documentos, p.ultima_atividade_data,
                    p.ultima_atividade_desc, p.ultimo_usuario_nome, p.aberto_por_terceiro,
                    p.destinado_ao_usuario, p.updated_at,
-                   COALESCE(l.is_read_locally, 0) AS is_read_locally
+                   COALESCE(l.is_read_locally, 0) AS is_read_locally,
+                   p.observacao, p.usuario_gerador, p.unidade_atual
             FROM monitored_processes p
             LEFT JOIN local_read_status l ON l.processo_id = p.id
             WHERE p.id = $id
@@ -275,7 +306,8 @@ public sealed class Database : IDisposable
                    p.id_grupo_especial, p.total_documentos, p.ultima_atividade_data,
                    p.ultima_atividade_desc, p.ultimo_usuario_nome, p.aberto_por_terceiro,
                    p.destinado_ao_usuario, p.updated_at,
-                   COALESCE(l.is_read_locally, 0) AS is_read_locally
+                   COALESCE(l.is_read_locally, 0) AS is_read_locally,
+                   p.observacao, p.usuario_gerador, p.unidade_atual
             FROM monitored_processes p
             LEFT JOIN local_read_status l ON l.processo_id = p.id
             {whereClause}
@@ -501,7 +533,10 @@ public sealed class Database : IDisposable
             AbertoPorTerceiro = r.GetInt32(10) == 1,
             DestinadoAoUsuario = r.GetInt32(11) == 1,
             UpdatedAt = r.GetString(12),
-            IsReadLocally = r.GetInt32(13) == 1
+            IsReadLocally = r.GetInt32(13) == 1,
+            Observacao = r.IsDBNull(14) ? null : r.GetString(14),
+            UsuarioGerador = r.IsDBNull(15) ? null : r.GetString(15),
+            UnidadeAtual = r.IsDBNull(16) ? null : r.GetString(16)
         };
     }
 

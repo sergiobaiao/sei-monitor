@@ -12,6 +12,17 @@ public sealed class MonitoredProcess
     public string? UltimaAtividadeData { get; set; }
     public string? UltimaAtividadeDesc { get; set; }
     public string? UltimoUsuarioNome { get; set; }
+    /// <summary>Observação do Acompanhamento Especial (vazia fora dele).</summary>
+    public string? Observacao { get; set; }
+    /// <summary>Usuário do andamento mais antigo (geração do processo).</summary>
+    public string? UsuarioGerador { get; set; }
+    /// <summary>Siglas das unidades onde o processo está aberto. Null = ainda não consultado.</summary>
+    public string? UnidadeAtual { get; set; }
+    public string ObservacaoOuDescricao => !string.IsNullOrWhiteSpace(Observacao) ? Observacao! : DescricaoExibida;
+    /// <summary>Data do último andamento para ordenação (texto dd/MM/yyyy HH:mm:ss não ordena).</summary>
+    public DateTime? UltimaAtividadeOrdem => DateTime.TryParseExact(UltimaAtividadeData?.Trim(),
+        new[] { "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy HH:mm", "dd/MM/yyyy" }, System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out var d) ? d : null;
     public string DescricaoExibida => TextAnalyzer.ToDisplayText(Descricao) is { Length: > 0 } text ? text : "Sem descrição";
     public string TipoProcessoExibido => TextAnalyzer.ToDisplayText(TipoProcesso) is { Length: > 0 } text ? text : "Tipo não informado";
     public string UltimaAtividadeExibida => TextAnalyzer.ToDisplayText(UltimaAtividadeDesc);
@@ -115,11 +126,18 @@ public sealed record SeiProcessItem(
     string? TipoProcesso,
     string? UnidadeSigla,
     int? NivelAcessoGlobal,
-    List<string>? UnidadesAbertas
+    List<string>? UnidadesAbertas,
+    bool? Visualizado = null // estado de leitura no SEI (vermelho/preto); null = não informado
 );
 
 /// <summary>Processo em Acompanhamento Especial do usuário no SEI, com o grupo (quando houver).</summary>
-public sealed record SeiAcompanhamentoItem(SeiProcessItem Process, string? GrupoId, string? GrupoNome);
+/// <summary>Usuário de uma unidade (<c>usuario/listar</c>).</summary>
+public sealed record SeiUsuarioItem(string Id, string Sigla, string Nome)
+{
+    public string Exibicao => string.IsNullOrWhiteSpace(Nome) || Nome == Sigla ? Sigla : $"{Nome} ({Sigla})";
+}
+
+public sealed record SeiAcompanhamentoItem(SeiProcessItem Process, string? GrupoId, string? GrupoNome, string? Observacao = null);
 
 public sealed record ProcessListResult(
     int Total,
@@ -276,6 +294,8 @@ public sealed class ProcessChangedEventArgs : EventArgs
     public int NewDocCount { get; }
     public string? PreviousActivityDate { get; }
     public string? NewActivityDate { get; }
+    /// <summary>Ciclo que carregou a caixa pela primeira vez: tudo parece novo, não deve virar notificação.</summary>
+    public bool IsInitialLoad { get; }
 
     public ProcessChangedEventArgs(
         MonitoredProcess process,
@@ -283,8 +303,10 @@ public sealed class ProcessChangedEventArgs : EventArgs
         int previousDocCount = 0,
         int newDocCount = 0,
         string? previousActivityDate = null,
-        string? newActivityDate = null)
+        string? newActivityDate = null,
+        bool isInitialLoad = false)
     {
+        IsInitialLoad = isInitialLoad;
         Process = process;
         Type = type;
         PreviousDocCount = previousDocCount;

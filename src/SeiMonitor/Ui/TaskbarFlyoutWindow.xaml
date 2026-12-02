@@ -5,6 +5,7 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
+        Foreground="{DynamicResource Fg}"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
@@ -77,24 +78,24 @@
 
             <!-- 2. Contadores (Pills) -->
             <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
-                <!-- Pill Destinados -->
-                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource UrgentBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
+                <!-- Pill Atribuídos ao usuário -->
+                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="🎯" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntDestinados" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="DESTINADOS" FontSize="8" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="ATRIBUÍDOS" FontSize="8" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
-                <!-- Pill Terceiros -->
+                <!-- Pill Geral: caixa sem atribuição ou atribuída a outra pessoa -->
                 <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillAttentionBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="👁️" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntTerceiros" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="TERCEIROS" FontSize="8" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="GERAL" FontSize="8" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
                 <!-- Pill Acompanhamento -->
-                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
+                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource UrgentBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="📂" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntAcomp" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -102,7 +103,7 @@
                     </StackPanel>
                 </Border>
                 <!-- Pill Caixa -->
-                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
+                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="📥" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntCaixa" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -118,7 +119,7 @@
                     <Border Background="{DynamicResource Bg2}" CornerRadius="10" Padding="12" Margin="0,0,0,10">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="🎯 Destinados a Você" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}"/>
+                                <TextBlock Text="🎯 Atribuídos a Você" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}"/>
                                 <TextBlock x:Name="BadgeDestinadosHeader" Text="(0)" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="4,0,0,0"/>
                             </DockPanel>
                             <StackPanel x:Name="PanelDestinados"/>

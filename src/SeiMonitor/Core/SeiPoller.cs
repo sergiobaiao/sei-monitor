@@ -21,7 +21,6 @@ public sealed class SeiPoller : ISeiPoller
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private readonly object _stateLock = new();
 
-    private PeriodicTimer? _timer;
     private CancellationTokenSource? _cts;
     private Task? _backgroundTask;
     private volatile bool _isRunning;
@@ -66,7 +65,6 @@ public sealed class SeiPoller : ISeiPoller
         }
 
         _cts = new CancellationTokenSource();
-        _timer = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(1, _config.CheckIntervalMinutes)));
         _backgroundTask = Task.Run(() => WorkerLoopAsync(_cts.Token), CancellationToken.None);
         _db.Log("INFO", "Motor de polling leve iniciado em segundo plano.");
 
@@ -96,8 +94,6 @@ public sealed class SeiPoller : ISeiPoller
             }
         }
 
-        _timer?.Dispose();
-        _timer = null;
         _cts?.Dispose();
         _cts = null;
 
@@ -107,19 +103,30 @@ public sealed class SeiPoller : ISeiPoller
     private void OnSettingChanged(string key)
     {
         if ((string.Equals(key, "check_interval_minutes", StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(key, "CheckIntervalMinutes", StringComparison.OrdinalIgnoreCase)) && _timer != null)
+             string.Equals(key, "CheckIntervalMinutes", StringComparison.OrdinalIgnoreCase)) && _isRunning)
         {
-            try
-            {
-                var newInterval = TimeSpan.FromMinutes(Math.Max(1, _config.CheckIntervalMinutes));
-                _timer.Period = newInterval;
-                _db.Log("INFO", $"Intervalo do poller reconfigurado para {newInterval.TotalMinutes} minutos.");
-            }
-            catch (Exception ex)
-            {
-                _db.Log("WARN", $"Falha ao reconfigurar intervalo do timer: {ex.Message}");
-            }
+            // O loop recalcula a próxima sincronização a cada volta: o novo intervalo vale sem reiniciar.
+            _db.Log("INFO", $"Intervalo do poller reconfigurado para {Math.Max(1, _config.CheckIntervalMinutes)} minutos.");
         }
+    }
+
+    internal const string SyncStartedKey = "last_sync_started_at";
+    internal const string SyncFinishedKey = "last_sync_finished_at";
+
+    /// <summary>
+    /// Quanto falta para a próxima sincronização automática. Zero quando a última não terminou
+    /// (app travou, foi fechado ou atualizado no meio) ou quando nunca houve sincronização.
+    /// Senão, intervalo de polling contado do fim da última.
+    /// </summary>
+    internal TimeSpan TimeUntilNextSync(DateTime utcNow)
+    {
+        static DateTime? Read(string value) =>
+            DateTime.TryParse(value, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d.ToUniversalTime() : null;
+        var started = Read(_db.GetSetting(SyncStartedKey));
+        var finished = Read(_db.GetSetting(SyncFinishedKey));
+        if (finished == null || (started != null && started > finished)) return TimeSpan.Zero;
+        var due = finished.Value + TimeSpan.FromMinutes(Math.Max(1, _config.CheckIntervalMinutes));
+        return due > utcNow ? due - utcNow : TimeSpan.Zero;
     }
 
     private async Task WorkerLoopAsync(CancellationToken ct)
@@ -127,27 +134,28 @@ public sealed class SeiPoller : ISeiPoller
         try
         {
             await Task.Delay(1000, ct).ConfigureAwait(false);
-            if (!ct.IsCancellationRequested)
-            {
-                await PollOnceAsync(ct).ConfigureAwait(false);
-            }
+            var wait = TimeUntilNextSync(DateTime.UtcNow);
+            _db.Log("INFO", wait == TimeSpan.Zero
+                ? "Sincronização automática ao abrir: a última não foi concluída ou ainda não houve sincronização."
+                : $"Próxima sincronização automática em {(int)wait.TotalHours}h{wait.Minutes:00}min (intervalo de polling respeitado).");
         }
         catch (OperationCanceledException)
         {
+            _isRunning = false;
             return;
         }
-        catch (Exception ex)
-        {
-            _db.Log("ERROR", $"Falha no ciclo inicial do poller: {Database.SanitizeLogMessage(ex.Message)}");
-        }
 
-        while (!ct.IsCancellationRequested && _timer != null)
+        while (!ct.IsCancellationRequested)
         {
             try
             {
-                bool ticked = await _timer.WaitForNextTickAsync(ct).ConfigureAwait(false);
-                if (!ticked) break;
-
+                // ponytail: reavalia a cada 30 s; pega mudança de intervalo e sincronização manual sem timer extra.
+                var wait = TimeUntilNextSync(DateTime.UtcNow);
+                if (wait > TimeSpan.Zero)
+                {
+                    await Task.Delay(wait < TimeSpan.FromSeconds(30) ? wait : TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+                    continue;
+                }
                 await PollOnceAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -158,6 +166,7 @@ public sealed class SeiPoller : ISeiPoller
             {
                 _db.Log("ERROR", $"Erro não tratado no loop periódico do poller: {Database.SanitizeLogMessage(ex.Message)}");
                 SyncStatusChanged?.Invoke(false, "Falha temporária no poller");
+                try { await Task.Delay(TimeSpan.FromSeconds(30), ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
             }
         }
 
@@ -181,6 +190,9 @@ public sealed class SeiPoller : ISeiPoller
         using var run = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _runCts = run;
         ct = run.Token;
+        // Fim só não é gravado quando o app encerra no meio: aí a próxima abertura retoma.
+        bool interruptedByShutdown = false;
+        _db.SetSetting(SyncStartedKey, DateTime.UtcNow.ToString("o"));
         try
         {
             SyncStatusChanged?.Invoke(true, "Sincronizando com o SEI...");
@@ -239,7 +251,7 @@ public sealed class SeiPoller : ISeiPoller
                 foreach (var item in inbox.Where(i => !string.IsNullOrWhiteSpace(i.IdProcedimento)))
                 {
                     candidates[item.IdProcedimento] = new CandidateProcess(
-                        item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "CAIXA_ENTRADA", null);
+                        item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "CAIXA_ENTRADA", null, Visualizado: item.Visualizado);
                 }
             }
             catch (SeiException ex) when (ex.ErrorCode == SeiErrorCode.NaoConfigurado)
@@ -262,12 +274,30 @@ public sealed class SeiPoller : ISeiPoller
                 _db.Log("WARN", $"Erro inesperado ao consultar Caixa de Entrada: {Database.SanitizeLogMessage(ex.Message)}");
             }
 
+            // 2a. Atribuídos ao usuário logado no SEI (null = indisponível neste ciclo: mantém o que estava salvo)
+            HashSet<string>? assignedToMe = null;
+            if (inboxOk)
+            {
+                try
+                {
+                    assignedToMe = await _client.ListAssignedToMeAsync(unidade, ct).ConfigureAwait(false);
+                }
+                catch (SeiException ex)
+                {
+                    _db.Log("WARN", $"Falha ao consultar processos atribuídos ao usuário: {ex.SafeErrorCode}");
+                }
+            }
+            bool IsAssigned(string id, bool previous) => assignedToMe?.Contains(id) ?? previous;
+
             // 2b. Acompanhamento Especial do usuário no SEI (falha aqui não bloqueia a Caixa de Entrada)
             try
             {
-                var acompanhamentos = await _client.ListAcompanhamentosAsync(unidade, ct).ConfigureAwait(false);
+                // Desligado nas Configurações: lista vazia, e os processos só do Acompanhamento saem do monitoramento.
+                var acompanhamentos = _config.MonitorAcompanhamento
+                    ? await _client.ListAcompanhamentosAsync(unidade, ct).ConfigureAwait(false)
+                    : new List<SeiAcompanhamentoItem>();
                 acompanhamentoOk = true;
-                foreach (var ac in acompanhamentos)
+                foreach (var ac in acompanhamentos.Where(a => !string.IsNullOrWhiteSpace(a.Process.IdProcedimento)))
                 {
                     var item = ac.Process;
                     var grupoId = ac.GrupoId ?? SemGrupoId;
@@ -279,13 +309,15 @@ public sealed class SeiPoller : ISeiPoller
                             Descricao = item.Descricao ?? existing.Descricao,
                             TipoProcesso = item.TipoProcesso ?? existing.TipoProcesso,
                             Origem = existing.Origem is "CAIXA_ENTRADA" or "AMBOS" ? "AMBOS" : "ACOMPANHAMENTO",
-                            IdGrupoEspecial = grupoId
+                            IdGrupoEspecial = grupoId,
+                            Observacao = ac.Observacao,
+                            Visualizado = CombineVisualizado(existing.Visualizado, item.Visualizado)
                         };
                     }
                     else
                     {
                         candidates[item.IdProcedimento] = new CandidateProcess(
-                            item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "ACOMPANHAMENTO", grupoId);
+                            item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "ACOMPANHAMENTO", grupoId, ac.Observacao, item.Visualizado);
                     }
                 }
 
@@ -321,7 +353,7 @@ public sealed class SeiPoller : ISeiPoller
                 {
                     string origem = keepInbox && keepAcompanhamento ? "AMBOS" : keepInbox ? "CAIXA_ENTRADA" : "ACOMPANHAMENTO";
                     candidates[p.Id] = new CandidateProcess(p.Id, p.ProtocoloFormatado, p.Descricao, p.TipoProcesso, origem,
-                        keepAcompanhamento ? p.IdGrupoEspecial : null);
+                        keepAcompanhamento ? p.IdGrupoEspecial : null, keepAcompanhamento ? p.Observacao : null);
                 }
                 else if (_db.DeleteMonitoredProcess(p.Id))
                 {
@@ -340,17 +372,44 @@ public sealed class SeiPoller : ISeiPoller
                     candidates[p.Id] = c with { Origem = "AMBOS", IdGrupoEspecial = c.IdGrupoEspecial ?? p.IdGrupoEspecial };
                 }
             }
+            // Primeira carga da caixa (app novo ou unidade trocada): nada de toast para cada processo já existente.
+            bool initialInboxLoad = inboxOk && !cachedProcesses.Any(p =>
+                candidates.TryGetValue(p.Id, out var c) && c.Origem is "CAIXA_ENTRADA" or "AMBOS");
+
             if (removedCount > 0)
                 _db.Log("INFO", $"{removedCount} processo(s) fora da unidade {_config.SeiUnidadeSigla} removido(s) do monitoramento.");
 
             // 3. Varredura com verificação leve (limit=1) por processo candidato
+            // Progresso conta só o que vai ao SEI: processo da caixa já em cache é pulado sem requisição.
+            var cachedIds = cachedProcesses.Where(p => p.ProtocoloFormatado != p.Id).Select(p => p.Id).ToHashSet();
+            int toCheck = candidates.Values.Count(c => _config.SyncInboxProcesses || c.Origem != "CAIXA_ENTRADA" || !cachedIds.Contains(c.Id));
             int position = 0;
             foreach (var candidate in candidates.Values)
             {
                 ct.ThrowIfCancellationRequested();
                 totalChecked++;
+
+                var cached = _db.GetMonitoredProcess(candidate.Id);
+
+                // Caixa sem sincronização completa: processo já conhecido fica no cache; só entrada e saída da caixa contam.
+                if (!_config.SyncInboxProcesses && candidate.Origem == "CAIXA_ENTRADA" &&
+                    cached != null && cached.ProtocoloFormatado != cached.Id)
+                {
+                    bool assigned = IsAssigned(cached.Id, cached.DestinadoAoUsuario);
+                    if (cached.Origem != candidate.Origem || cached.IdGrupoEspecial != candidate.IdGrupoEspecial || cached.DestinadoAoUsuario != assigned)
+                    {
+                        cached.Origem = candidate.Origem;
+                        cached.IdGrupoEspecial = candidate.IdGrupoEspecial;
+                        cached.DestinadoAoUsuario = assigned;
+                        _db.UpsertMonitoredProcess(cached);
+                    }
+                    ApplySeiReadState(candidate, cached);
+                    unchangedCount++;
+                    continue;
+                }
+
                 position++;
-                SyncStatusChanged?.Invoke(true, $"Sincronizando processo {candidate.ProtocoloFormatado} - {position}/{candidates.Count}");
+                SyncStatusChanged?.Invoke(true, $"Sincronizando processo {candidate.ProtocoloFormatado} - {Math.Min(position, toCheck)}/{toCheck}");
 
                 LightProcessSummary summary;
                 try
@@ -370,27 +429,34 @@ public sealed class SeiPoller : ISeiPoller
                     continue;
                 }
 
-                var cached = _db.GetMonitoredProcess(candidate.Id);
-
                 bool isNew = cached == null;
                 bool docCountChanged = cached != null && cached.TotalDocumentos != summary.TotalDocumentos;
                 bool activityChanged = cached != null && !string.Equals(cached.UltimaAtividadeData, summary.UltimaAtividadeData, StringComparison.Ordinal);
 
                 // ponytail: versões antigas gravavam o id interno como número; busca o detalhe até achar o número real.
                 bool protocolMissing = cached != null && cached.ProtocoloFormatado == cached.Id;
+                // ponytail: cache anterior à 1.6.0 não tem gerador/unidade atual; busca o detalhe uma vez.
+                bool detailFieldsMissing = cached != null && cached.UnidadeAtual == null;
 
-                bool hasDelta = isNew || docCountChanged || activityChanged || protocolMissing;
+                bool hasDelta = isNew || docCountChanged || activityChanged || protocolMissing || detailFieldsMissing;
+                // Só completa campos: não muda leitura nem notifica.
+                bool enrichOnly = !isNew && !docCountChanged && !activityChanged && !protocolMissing;
 
                 if (!hasDelta)
                 {
                     // Zero overhead: nenhuma requisição adicional, preserva status local.
                     // Só grava origem/grupo quando as listas do SEI mudaram.
-                    if (candidate.Origem != cached!.Origem || candidate.IdGrupoEspecial != cached.IdGrupoEspecial)
+                    bool assigned = IsAssigned(cached!.Id, cached.DestinadoAoUsuario);
+                    if (candidate.Origem != cached.Origem || candidate.IdGrupoEspecial != cached.IdGrupoEspecial || cached.DestinadoAoUsuario != assigned ||
+                        candidate.Observacao != cached.Observacao)
                     {
                         cached.Origem = candidate.Origem;
                         cached.IdGrupoEspecial = candidate.IdGrupoEspecial;
+                        cached.DestinadoAoUsuario = assigned;
+                        cached.Observacao = candidate.Observacao;
                         _db.UpsertMonitoredProcess(cached);
                     }
+                    ApplySeiReadState(candidate, cached);
                     unchangedCount++;
                     continue;
                 }
@@ -450,16 +516,8 @@ public sealed class SeiPoller : ISeiPoller
                         _config.SeiUsuarioNome)
                     : TextAnalyzer.IsOpenedByThirdParty(lastUser, lastDesc, _config.SeiUsuarioNome);
 
-                string combinedTitle = string.Join(" ", new[] { detail.ProtocoloFormatado, candidate.ProtocoloFormatado, detail.Descricao, candidate.Descricao, cached?.Descricao }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct());
-                string? spec = detail.TipoProcesso ?? candidate.TipoProcesso ?? cached?.TipoProcesso;
-                string? lastDispatch = lastDesc ?? detail.Documentos?.FirstOrDefault()?.NomeComposto;
-
-                bool destinadoAoUsuario = TextAnalyzer.IsDestinedToUser(
-                    combinedTitle,
-                    spec,
-                    lastDispatch,
-                    _config.UserKeywords
-                );
+                // DestinadoAoUsuario guarda "atribuído ao usuário logado no SEI" (antes: heurística de palavras-chave).
+                bool destinadoAoUsuario = IsAssigned(candidate.Id, cached?.DestinadoAoUsuario ?? false);
 
                 // Regra de leitura local independente:
                 // Se a ação foi realizada pelo próprio usuário logado e o processo já estava lido, preserva leitura
@@ -467,7 +525,8 @@ public sealed class SeiPoller : ISeiPoller
                                        !string.IsNullOrWhiteSpace(_config.SeiUsuarioNome) &&
                                        TextAnalyzer.NormalizeText(lastUser).Equals(TextAnalyzer.NormalizeText(_config.SeiUsuarioNome), StringComparison.OrdinalIgnoreCase);
 
-                bool newReadStatus = !isNew && isUserOwnAction && (cached?.IsReadLocally == true);
+                bool newReadStatus = SeiReadState(candidate)
+                                     ?? (enrichOnly ? cached!.IsReadLocally : !isNew && isUserOwnAction && (cached?.IsReadLocally == true));
 
                 var updatedProc = new MonitoredProcess
                 {
@@ -483,6 +542,10 @@ public sealed class SeiPoller : ISeiPoller
                     UltimaAtividadeData = lastData,
                     UltimaAtividadeDesc = lastDesc,
                     UltimoUsuarioNome = lastUser,
+                    Observacao = candidate.Observacao,
+                    // Andamentos vêm do mais recente ao mais antigo: o último é a geração do processo.
+                    UsuarioGerador = detail.Atividades?.LastOrDefault()?.Usuario ?? cached?.UsuarioGerador,
+                    UnidadeAtual = string.Join(", ", detail.UnidadesAbertas ?? new List<string>()),
                     AbertoPorTerceiro = abertoPorTerceiro,
                     DestinadoAoUsuario = destinadoAoUsuario,
                     UpdatedAt = DateTime.UtcNow.ToString("o"),
@@ -500,9 +563,11 @@ public sealed class SeiPoller : ISeiPoller
                     previousDocCount: cached?.TotalDocumentos ?? 0,
                     newDocCount: summary.TotalDocumentos,
                     previousActivityDate: cached?.UltimaAtividadeData,
-                    newActivityDate: lastData
+                    newActivityDate: lastData,
+                    isInitialLoad: initialInboxLoad
                 );
                 ProcessChanged?.Invoke(eventArgs);
+                if (enrichOnly) continue;
 
                 // Notificação no Ticker da Barra de Tarefas
                 string notifText = updatedProc.DestinadoAoUsuario
@@ -554,6 +619,7 @@ public sealed class SeiPoller : ISeiPoller
         }
         catch (OperationCanceledException)
         {
+            interruptedByShutdown = true;
             SyncStatusChanged?.Invoke(false, "Sincronização cancelada");
             throw;
         }
@@ -575,6 +641,11 @@ public sealed class SeiPoller : ISeiPoller
         }
         finally
         {
+            if (!interruptedByShutdown)
+            {
+                try { _db.SetSetting(SyncFinishedKey, DateTime.UtcNow.ToString("o")); }
+                catch (Exception ex) { _db.Log("WARN", $"Falha ao registrar fim da sincronização: {Database.SanitizeLogMessage(ex.Message)}"); }
+            }
             _runCts = null;
             _syncLock.Release();
         }
@@ -595,7 +666,6 @@ public sealed class SeiPoller : ISeiPoller
         _config.SettingChanged -= OnSettingChanged;
         _isRunning = false;
         _cts?.Cancel();
-        _timer?.Dispose();
         _cts?.Dispose();
         _syncLock.Dispose();
 
@@ -628,6 +698,25 @@ public sealed class SeiPoller : ISeiPoller
         string? Descricao,
         string? TipoProcesso,
         string Origem,
-        string? IdGrupoEspecial
+        string? IdGrupoEspecial,
+        string? Observacao = null,
+        bool? Visualizado = null
     );
+
+    /// <summary>Alguma lista diz "não visualizado": não visualizado. Senão o que se souber.</summary>
+    private static bool? CombineVisualizado(bool? a, bool? b) => a == false || b == false ? false : a ?? b;
+
+    /// <summary>
+    /// Lido/não lido só existe na caixa: espelha o SEI (vermelho = não lido, preto = lido).
+    /// Só no Acompanhamento Especial conta sempre como lido; volta a "não lido" quando reentra na caixa com movimentação.
+    /// </summary>
+    private static bool? SeiReadState(CandidateProcess candidate) =>
+        candidate.Origem == "ACOMPANHAMENTO" ? true : candidate.Visualizado;
+
+    private void ApplySeiReadState(CandidateProcess candidate, MonitoredProcess cached)
+    {
+        if (SeiReadState(candidate) is not { } lido || cached.IsReadLocally == lido) return;
+        _db.SetLocalReadStatus(cached.Id, isRead: lido, docCount: cached.TotalDocumentos);
+        cached.IsReadLocally = lido;
+    }
 }

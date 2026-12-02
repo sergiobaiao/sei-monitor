@@ -1316,7 +1316,8 @@ public sealed class FenceViewModel : INotifyPropertyChanged
             CountMonitored = processes.Count;
             CountNewActivities = processes.Count(p => !p.IsReadLocally);
             CountDestined = processes.Count(p => p.DestinadoAoUsuario && !p.IsReadLocally);
-            CountAttention = processes.Count(p => p.AbertoPorTerceiro && !p.IsReadLocally);
+            // Geral: caixa sem atribuição ao usuário logado (sem ninguém ou com outra pessoa).
+            CountAttention = processes.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.DestinadoAoUsuario);
 
             DisplayedProcesses.Clear();
             foreach (var proc in processes.OrderByDescending(p => p.UltimaAtividadeData).Take(50))
@@ -1629,7 +1630,8 @@ public sealed class TaskbarFlyoutViewModel : INotifyPropertyChanged
 
             var processes = _db.ListMonitoredProcesses();
             CountDestinados = processes.Count(p => p.DestinadoAoUsuario);
-            CountTerceiros = processes.Count(p => p.AbertoPorTerceiro);
+            // Geral: caixa sem atribuição ao usuário logado (sem ninguém ou com outra pessoa).
+            CountTerceiros = processes.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.DestinadoAoUsuario);
             CountAcomp = processes.Count(p => p.Origem == "ACOMPANHAMENTO" || p.Origem == "AMBOS");
             CountCaixa = processes.Count(p => p.Origem == "CAIXA_ENTRADA" || p.Origem == "AMBOS");
 

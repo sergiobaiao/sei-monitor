@@ -31,7 +31,7 @@ public class HttpTraceTests
     public async Task Handler_TracesWhenEnabled_AndNeverShowsRequestBody()
     {
         var entries = new List<string>();
-        void OnEntry(string e) => entries.Add(e);
+        void OnEntry(string e) { if (e.Contains("sei.example")) lock (entries) entries.Add(e); } // outros testes rodam em paralelo
         HttpTrace.EntryAdded += OnEntry;
         HttpTrace.Enabled = true;
         try

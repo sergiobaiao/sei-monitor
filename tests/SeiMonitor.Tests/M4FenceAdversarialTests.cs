@@ -268,7 +268,7 @@ public class M4FenceAdversarialTests : IDisposable
         Assert.Equal(10, vm.CountMonitored);
         Assert.Equal(6, vm.CountNewActivities); // 1, 3, 4, 5, 9, 10
         Assert.Equal(2, vm.CountDestined);      // 1, 4
-        Assert.Equal(2, vm.CountAttention);     // 3, 10
+        Assert.Equal(8, vm.CountAttention);     // Geral: caixa não atribuída (todos menos 1 e 4)
         Assert.Equal(10, vm.DisplayedProcesses.Count);
 
         // Teste 2: Filtro GRP_P1
@@ -276,7 +276,7 @@ public class M4FenceAdversarialTests : IDisposable
         Assert.Equal(2, vm.CountMonitored);
         Assert.Equal(1, vm.CountNewActivities); // 1 não lido
         Assert.Equal(1, vm.CountDestined);      // 1
-        Assert.Equal(0, vm.CountAttention);
+        Assert.Equal(1, vm.CountAttention);     // 2
         Assert.Equal(2, vm.DisplayedProcesses.Count);
 
         // Teste 3: Filtro GRP_P2
@@ -284,7 +284,7 @@ public class M4FenceAdversarialTests : IDisposable
         Assert.Equal(3, vm.CountMonitored);
         Assert.Equal(3, vm.CountNewActivities); // 3, 4, 5 não lidos
         Assert.Equal(1, vm.CountDestined);      // 4
-        Assert.Equal(1, vm.CountAttention);     // 3
+        Assert.Equal(2, vm.CountAttention);     // 3, 5
         Assert.Equal(3, vm.DisplayedProcesses.Count);
 
         // Teste 4: Filtro GRP_P3
@@ -292,7 +292,7 @@ public class M4FenceAdversarialTests : IDisposable
         Assert.Equal(3, vm.CountMonitored);
         Assert.Equal(0, vm.CountNewActivities); // todos lidos
         Assert.Equal(0, vm.CountDestined);
-        Assert.Equal(0, vm.CountAttention);
+        Assert.Equal(3, vm.CountAttention);     // 6, 7, 8
         Assert.Equal(3, vm.DisplayedProcesses.Count);
 
         // Teste 5: Grupo Inexistente

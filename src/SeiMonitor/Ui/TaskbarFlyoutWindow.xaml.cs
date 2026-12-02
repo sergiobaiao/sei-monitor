@@ -210,7 +210,8 @@ public partial class TaskbarFlyoutWindow : Window
             FontWeight = FontWeights.Bold,
             FontSize = 11
         };
-        txtProtocolo.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+        // Não lido em vermelho.
+        txtProtocolo.SetResourceReference(TextBlock.ForegroundProperty, proc.IsReadLocally ? "Fg" : "UrgentBrush");
         titlePanel.Children.Add(txtProtocolo);
 
         if (proc.AbertoPorTerceiro)

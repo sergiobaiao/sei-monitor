@@ -125,6 +125,11 @@ public partial class App : Application
                 var headline = e.Type == UpdateType.NewDocument ? "📌 Acompanhamento Especial · novo documento" : "📌 Acompanhamento Especial · nova movimentação";
                 Dispatcher.BeginInvoke(() => ToastWindow.Notify(e.Process, headline, OpenProcessFromToast));
             }
+            else if (e.Type == UpdateType.NewProcess && e.Process.Origem is "CAIXA_ENTRADA" or "AMBOS" &&
+                     !e.IsInitialLoad && _config.ToastNewInboxProcesses)
+            {
+                Dispatcher.BeginInvoke(() => ToastWindow.Notify(e.Process, "📥 Novo processo na Caixa de Entrada", OpenProcessFromToast));
+            }
         };
 
         // 9. Inicia loop periódico de polling em background

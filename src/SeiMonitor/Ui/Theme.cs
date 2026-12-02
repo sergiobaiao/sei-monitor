@@ -78,6 +78,7 @@ public static class Theme
 
         // Bordas e Divisores
         res["BorderBrush"] = isDark ? Brush("#27272a") : Brush("#cbd5e1");
+        res["BorderLight"] = isDark ? Brush("#d4d4d8") : Brush("#cbd5e1"); // Borda cinza claro (pill Caixa)
         res["BorderSubtle"] = isDark ? Brush("#1f1f23") : Brush("#e2e8f0");
 
         // DWM Accent

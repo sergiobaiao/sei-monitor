@@ -199,7 +199,8 @@ public partial class TaskbarWidgetWindow : Window
             TxtIndMonitorados.Text = monitorados.ToString();
             TxtIndNovos.Text = novos.ToString();
             TxtIndParaMim.Text = destinados.ToString();
-            TxtIndTerceiros.Text = abertos.ToString();
+            // Geral: caixa sem atribuição ao usuário logado.
+            TxtIndTerceiros.Text = processes.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.DestinadoAoUsuario).ToString();
 
             // Atualiza Badge
             int totalBadge = destinados + abertos + novos;

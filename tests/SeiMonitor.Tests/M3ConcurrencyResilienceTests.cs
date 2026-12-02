@@ -35,7 +35,8 @@ public class M3ConcurrencyResilienceTests : IDisposable
             SeiUnidadeSigla = "GINFO",
             SeiUsuarioNome = "victor.lima",
             UserKeywordsRaw = "Victor; GINFO/Sistemas",
-            CheckIntervalMinutes = 1
+            CheckIntervalMinutes = 1,
+            SyncInboxProcesses = true // estes testes verificam a sincronização completa da caixa
         };
         _client = new TestSeiClient();
         _poller = new SeiPoller(_config, _db, _client);

@@ -36,6 +36,11 @@ public sealed class TestSeiClient : ISeiClient
         return SearchResult;
     }
 
+    public HashSet<string> AssignedToMe { get; } = new();
+
+    public Task<HashSet<string>> ListAssignedToMeAsync(string unidade, CancellationToken ct = default)
+        => Task.FromResult(new HashSet<string>(AssignedToMe));
+
     public async Task<List<SeiProcessItem>> ListInboxAsync(string unidade, CancellationToken ct = default)
         => (await SearchProcessesAsync(unidade, 0, 50, ct)).Items.ToList();
 
@@ -99,7 +104,8 @@ public class SeiPollerTests : IDisposable
             SeiUnidadeSigla = "GINFO",
             SeiUsuarioNome = "victor.lima",
             UserKeywordsRaw = "Victor; GINFO/Sistemas",
-            CheckIntervalMinutes = 1
+            CheckIntervalMinutes = 1,
+            SyncInboxProcesses = true // estes testes verificam a sincronização completa da caixa
         };
         _client = new TestSeiClient();
         _poller = new SeiPoller(_config, _db, _client);
@@ -135,6 +141,81 @@ public class SeiPollerTests : IDisposable
     // =========================================================================
 
     [Fact]
+    public async Task PollOnceAsync_RecordsStartAndFinish_NextSyncWaitsInterval()
+    {
+        Assert.Equal(TimeSpan.Zero, _poller.TimeUntilNextSync(DateTime.UtcNow)); // nunca sincronizou
+
+        await _poller.PollOnceAsync();
+
+        var started = DateTime.Parse(_db.GetSetting(SeiPoller.SyncStartedKey), null, System.Globalization.DateTimeStyles.RoundtripKind);
+        var finished = DateTime.Parse(_db.GetSetting(SeiPoller.SyncFinishedKey), null, System.Globalization.DateTimeStyles.RoundtripKind);
+        Assert.True(finished >= started);
+        var wait = _poller.TimeUntilNextSync(finished);
+        Assert.Equal(TimeSpan.FromMinutes(_config.CheckIntervalMinutes), wait);
+        Assert.Equal(TimeSpan.Zero, _poller.TimeUntilNextSync(finished.AddMinutes(_config.CheckIntervalMinutes + 1)));
+    }
+
+    [Fact]
+    public void TimeUntilNextSync_UnfinishedLastSync_ResumesImmediately()
+    {
+        var now = DateTime.UtcNow;
+        _db.SetSetting(SeiPoller.SyncFinishedKey, now.AddMinutes(-2).ToString("o"));
+        _db.SetSetting(SeiPoller.SyncStartedKey, now.AddMinutes(-1).ToString("o")); // começou e não terminou
+
+        Assert.Equal(TimeSpan.Zero, _poller.TimeUntilNextSync(now));
+    }
+
+    [Fact]
+    public async Task PollOnceAsync_ShutdownMidSync_LeavesSyncUnfinished()
+    {
+        using var shutdown = new CancellationTokenSource();
+        _client.OnSearchAsync = _ => { shutdown.Cancel(); shutdown.Token.ThrowIfCancellationRequested(); return Task.CompletedTask; };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _poller.PollOnceAsync(shutdown.Token));
+
+        Assert.NotEqual("", _db.GetSetting(SeiPoller.SyncStartedKey));
+        Assert.Equal("", _db.GetSetting(SeiPoller.SyncFinishedKey));
+        Assert.Equal(TimeSpan.Zero, _poller.TimeUntilNextSync(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task PollOnceAsync_AcompanhamentoOnly_AlwaysRead_UnreadOnlyWhenBackInInboxRed()
+    {
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "7", ProtocoloFormatado = "C", Origem = "ACOMPANHAMENTO", TotalDocumentos = 1, UnidadeAtual = "" });
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "8", ProtocoloFormatado = "D", Origem = "ACOMPANHAMENTO", TotalDocumentos = 1, UnidadeAtual = "" });
+        _client.LightSummaries["7"] = new LightProcessSummary("7", 1, null, null, null, "C");
+        _client.LightSummaries["8"] = new LightProcessSummary("8", 1, null, null, null, "D");
+        _client.Acompanhamentos.Add(new(new SeiProcessItem("7", "C", null, null, null, null, null), "1", "G"));
+        _client.Acompanhamentos.Add(new(new SeiProcessItem("8", "D", null, null, null, null, null), "1", "G"));
+        _client.SearchResult = new ProcessListResult(1, new List<SeiProcessItem> { new("8", "D", null, null, null, null, null, Visualizado: false) });
+
+        await _poller.PollOnceAsync();
+
+        Assert.True(_db.GetMonitoredProcess("7")!.IsReadLocally);  // só acompanhamento: lido
+        Assert.False(_db.GetMonitoredProcess("8")!.IsReadLocally); // voltou à caixa em vermelho
+    }
+
+    [Fact]
+    public async Task PollOnceAsync_ReadStateMirrorsSei_BothDirections()
+    {
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "1", ProtocoloFormatado = "A", Origem = "CAIXA_ENTRADA", TotalDocumentos = 3, UnidadeAtual = "" });
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "2", ProtocoloFormatado = "B", Origem = "CAIXA_ENTRADA", TotalDocumentos = 3, UnidadeAtual = "" });
+        _db.SetLocalReadStatus("2", isRead: true, docCount: 3);
+        _client.LightSummaries["1"] = new LightProcessSummary("1", 3, null, null, null, "A");
+        _client.LightSummaries["2"] = new LightProcessSummary("2", 3, null, null, null, "B");
+        _client.SearchResult = new ProcessListResult(2, new List<SeiProcessItem>
+        {
+            new("1", "A", null, null, null, null, null, Visualizado: true),
+            new("2", "B", null, null, null, null, null, Visualizado: false)
+        });
+
+        await _poller.PollOnceAsync();
+
+        Assert.True(_db.GetMonitoredProcess("1")!.IsReadLocally);
+        Assert.False(_db.GetMonitoredProcess("2")!.IsReadLocally); // vermelho no SEI desfaz leitura local
+    }
+
+    [Fact]
     public async Task T01_LightPolling_WhenNoDelta_SkipsGetProcessDetails()
     {
         // Arrange
@@ -142,6 +223,7 @@ public class SeiPollerTests : IDisposable
         _db.UpsertMonitoredProcess(new MonitoredProcess
         {
             Id = procId,
+            UnidadeAtual = "",
             ProtocoloFormatado = "00001.000001/2026-01",
             TotalDocumentos = 10,
             UltimaAtividadeData = "2026-10-29 10:00",
@@ -310,7 +392,7 @@ public class SeiPollerTests : IDisposable
     }
 
     [Fact]
-    public async Task T04_LightPolling_WhenActivityMentionsUser_ClassifiesDestinadoAoUsuario()
+    public async Task T04_LightPolling_WhenAssignedToUserInSei_ClassifiesDestinadoAoUsuario()
     {
         // Arrange
         const string procId = "1004";
@@ -353,6 +435,8 @@ public class SeiPollerTests : IDisposable
             }
         );
 
+        _client.AssignedToMe.Add(procId);
+
         // Act
         var result = await _poller.PollOnceAsync();
 
@@ -360,7 +444,7 @@ public class SeiPollerTests : IDisposable
         Assert.Equal(1, result.NewActivitiesCount);
         var updated = _db.GetMonitoredProcess(procId);
         Assert.NotNull(updated);
-        Assert.True(updated!.DestinadoAoUsuario); // Match de palavra-chave "Victor"
+        Assert.True(updated!.DestinadoAoUsuario); // atribuído ao usuário no SEI (apenasMeus=S)
     }
 
     // =========================================================================
@@ -736,7 +820,7 @@ public class SeiPollerTests : IDisposable
     [Fact]
     public async Task PollOnceAsync_AcompanhamentoAddedToUnchangedProcess_PersistsGroupWithoutDetails()
     {
-        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "300", ProtocoloFormatado = "00002.000300/2026-00", Origem = "CAIXA_ENTRADA" });
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "300", ProtocoloFormatado = "00002.000300/2026-00", Origem = "CAIXA_ENTRADA", UnidadeAtual = "" });
         _client.LightSummaries["300"] = new LightProcessSummary("300", 0, null, null, null, "00002.000300/2026-00");
         _client.SearchResult = new ProcessListResult(1, new List<SeiProcessItem> { new("300", "00002.000300/2026-00", null, null, null, null, null) });
         _client.Acompanhamentos.Add(new(new SeiProcessItem("300", "00002.000300/2026-00", null, null, null, null, null), "9", "TI"));
@@ -792,5 +876,54 @@ public class SeiPollerTests : IDisposable
         Assert.False(result.Success);
         Assert.Single(_client.LightSummaryCalls);
         Assert.Null(_db.GetMonitoredProcess("600"));
+    }
+
+    [Fact]
+    public async Task InboxNotSynced_KnownProcessSkipped_NewOneNotifiedAsNotInitialLoad()
+    {
+        _config.SyncInboxProcesses = false;
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "700", ProtocoloFormatado = "00002.000700/2026-00", Origem = "CAIXA_ENTRADA" });
+        _client.SearchResult = new ProcessListResult(2, new List<SeiProcessItem>
+        {
+            new("700", "00002.000700/2026-00", null, null, null, null, null),
+            new("701", "00002.000701/2026-00", null, null, null, null, null)
+        });
+        var events = new List<ProcessChangedEventArgs>();
+        _poller.ProcessChanged += events.Add;
+
+        await _poller.PollOnceAsync();
+
+        Assert.DoesNotContain(_client.LightSummaryCalls, c => c.Id == "700");
+        var e = Assert.Single(events);
+        Assert.Equal(("701", UpdateType.NewProcess, false), (e.Process.Id, e.Type, e.IsInitialLoad));
+    }
+
+    [Fact]
+    public async Task FirstInboxLoad_IsFlaggedInitial_SoNoToastFlood()
+    {
+        _client.SearchResult = new ProcessListResult(2, new List<SeiProcessItem>
+        {
+            new("710", "00002.000710/2026-00", null, null, null, null, null),
+            new("711", "00002.000711/2026-00", null, null, null, null, null)
+        });
+        var events = new List<ProcessChangedEventArgs>();
+        _poller.ProcessChanged += events.Add;
+
+        await _poller.PollOnceAsync();
+
+        Assert.Equal(2, events.Count);
+        Assert.All(events, e => Assert.True(e.IsInitialLoad));
+    }
+
+    [Fact]
+    public async Task AcompanhamentoDisabled_RemovesAcompanhamentoOnlyProcesses()
+    {
+        _config.MonitorAcompanhamento = false;
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "720", ProtocoloFormatado = "00002.000720/2026-00", Origem = "ACOMPANHAMENTO", IdGrupoEspecial = "7" });
+        _client.Acompanhamentos.Add(new(new SeiProcessItem("720", "00002.000720/2026-00", null, null, null, null, null), "7", "TI"));
+
+        await _poller.PollOnceAsync();
+
+        Assert.Null(_db.GetMonitoredProcess("720"));
     }
 }

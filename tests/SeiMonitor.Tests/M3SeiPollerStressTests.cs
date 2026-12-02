@@ -37,7 +37,8 @@ public class M3SeiPollerStressTests : IDisposable
             SeiUnidadeSigla = "GINFO",
             SeiUsuarioNome = "victor.lima",
             UserKeywordsRaw = "Victor; GINFO/Sistemas; Urgente",
-            CheckIntervalMinutes = 1
+            CheckIntervalMinutes = 1,
+            SyncInboxProcesses = true // estes testes verificam a sincronização completa da caixa
         };
         _client = new TestSeiClient();
         _poller = new SeiPoller(_config, _db, _client);
@@ -72,6 +73,7 @@ public class M3SeiPollerStressTests : IDisposable
             _db.UpsertMonitoredProcess(new MonitoredProcess
             {
                 Id = id,
+                UnidadeAtual = "",
                 ProtocoloFormatado = proto,
                 TotalDocumentos = docCount,
                 UltimaAtividadeData = actDate,
@@ -411,6 +413,7 @@ public class M3SeiPollerStressTests : IDisposable
                 _db.UpsertMonitoredProcess(new MonitoredProcess
                 {
                     Id = id,
+                    UnidadeAtual = "",
                     ProtocoloFormatado = proto,
                     TotalDocumentos = 10,
                     UltimaAtividadeData = "2026-10-29 10:00",
@@ -424,6 +427,7 @@ public class M3SeiPollerStressTests : IDisposable
                 _db.UpsertMonitoredProcess(new MonitoredProcess
                 {
                     Id = id,
+                    UnidadeAtual = "",
                     ProtocoloFormatado = proto,
                     TotalDocumentos = 5,
                     UltimaAtividadeData = "2026-10-29 10:00",

@@ -143,11 +143,17 @@ public partial class MainWindow : Window
         if (TxtCardMonitored == null || ListRecentProcesses == null || _allProcesses == null) return;
 
         int countMonitored = _allProcesses.Count;
-        int countNew = _allProcesses.Count(p => !p.IsReadLocally);
-        int countDestined = _allProcesses.Count(p => p.DestinadoAoUsuario && !p.IsReadLocally);
-        int countAttention = _allProcesses.Count(p => p.AbertoPorTerceiro && !p.IsReadLocally);
+        int countNew = _allProcesses.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.IsReadLocally);
+        int countDestined = _allProcesses.Count(p => p.DestinadoAoUsuario);
+        // Geral: na caixa e não atribuído ao usuário logado (sem atribuição ou atribuído a outra pessoa).
+        int countAttention = _allProcesses.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.DestinadoAoUsuario);
+        int caixa = _allProcesses.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS");
+        int acompanhamento = _allProcesses.Count(p => p.Origem is "ACOMPANHAMENTO" or "AMBOS");
+        int ambos = _allProcesses.Count(p => p.Origem == "AMBOS");
 
         TxtCardMonitored.Text = countMonitored.ToString();
+        TxtCardMonitoredSource.Text = $"{caixa} na Caixa de Entrada + {acompanhamento} em Acompanhamento Especial − {ambos} nos dois";
+        TxtCardAttentionTitle.Text = string.IsNullOrWhiteSpace(_config.SeiUnidadeSigla) ? "GERAL DA UNIDADE" : $"GERAL {_config.SeiUnidadeSigla.Split('/').Last()}";
         TxtCardNewActivities.Text = countNew.ToString();
         TxtCardDestined.Text = countDestined.ToString();
         TxtCardAttention.Text = countAttention.ToString();
@@ -233,6 +239,55 @@ public partial class MainWindow : Window
         }
     }
 
+    private List<SeiUsuarioItem>? _unitUsers;
+
+    /// <summary>Menu com os usuários da unidade; escolher um pede confirmação e atribui no SEI.</summary>
+    private async void OnAssignRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.DataContext is not MonitoredProcess proc) return;
+        try
+        {
+            button.IsEnabled = false;
+            _unitUsers ??= await _client.ListUnitUsersAsync(_config.SeiUnidade);
+        }
+        catch (Exception ex)
+        {
+            _db.Log("WARN", $"Falha ao listar usuários da unidade: {(ex as SeiException)?.SafeErrorCode ?? Database.SanitizeLogMessage(ex.Message)}");
+            MessageBox.Show(this, "Não foi possível listar os usuários da unidade no SEI.", "Atribuir processo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        finally { button.IsEnabled = true; }
+
+        if (_unitUsers.Count == 0)
+        {
+            _unitUsers = null; // tenta de novo no próximo clique
+            MessageBox.Show(this, "O SEI não devolveu usuários para esta unidade.", "Atribuir processo", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new AssignProcessDialog(this, proc.ProtocoloFormatado, _unitUsers);
+        if (dialog.ShowDialog() == true && dialog.SelectedUser is { } user)
+            await AssignProcessAsync(proc, user);
+    }
+
+    private async Task AssignProcessAsync(MonitoredProcess proc, SeiUsuarioItem user)
+    {
+        try
+        {
+            await _client.AssignProcessAsync(proc.ProtocoloFormatado, user.Id, _config.SeiUnidade);
+            // A próxima sincronização confirma; até lá, reflete a escolha.
+            proc.DestinadoAoUsuario = string.Equals(user.Sigla, _config.SeiUsuarioNome, StringComparison.OrdinalIgnoreCase);
+            _db.UpsertMonitoredProcess(proc);
+            _db.Log("INFO", $"Processo {proc.ProtocoloFormatado} atribuído a {user.Sigla}.");
+            RefreshAll();
+        }
+        catch (Exception ex)
+        {
+            _db.Log("WARN", $"Falha ao atribuir processo {proc.ProtocoloFormatado}: {(ex as SeiException)?.SafeErrorCode ?? Database.SanitizeLogMessage(ex.Message)}");
+            MessageBox.Show(this, "O SEI não aceitou a atribuição. Veja a aba Logs.", "Atribuir processo", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void OnOpenDetailRowClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.DataContext is MonitoredProcess proc)
@@ -274,6 +329,17 @@ public partial class MainWindow : Window
             TxtSelectedGroupTitle.Text = "Nenhum grupo selecionado";
             DgGroupProcesses.ItemsSource = null;
         }
+    }
+
+    private void OnSyncInboxClick(object sender, RoutedEventArgs e)
+    {
+        if (ChkCfgSyncInbox.IsChecked != true) return;
+        var answer = MessageBox.Show(this,
+            "Sincronizar todos os processos da Caixa de Entrada baixa o detalhe completo de cada processo a cada ciclo." + Environment.NewLine + Environment.NewLine +
+            "É um processo demorado, principalmente quando a caixa tem muitos processos, e aumenta o tráfego com o SEI." + Environment.NewLine + Environment.NewLine +
+            "Deseja ativar mesmo assim?",
+            "Sincronização completa da Caixa de Entrada", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) ChkCfgSyncInbox.IsChecked = false;
     }
 
     private void OnAddGroupClick(object sender, RoutedEventArgs e)
@@ -358,7 +424,6 @@ public partial class MainWindow : Window
 
         TxtCfgUsuario.Text = _config.SeiWsseiUsuario;
         TxtCfgNomeUsuario.Text = _config.SeiUsuarioNome;
-        TxtCfgKeywords.Text = _config.UserKeywordsRaw;
 
         TxtCfgIntervaloMinutos.Text = _config.CheckIntervalMinutes.ToString();
         ChkCfgDesktopFence.IsChecked = _config.DesktopFenceEnabled;
@@ -366,6 +431,9 @@ public partial class MainWindow : Window
         ChkCfgStartWithWindows.IsChecked = Config.StartWithWindows;
         ChkCfgStartMinimized.IsChecked = _config.StartMinimized;
         ChkCfgCloseToTray.IsChecked = _config.CloseToTray;
+        ChkCfgSyncInbox.IsChecked = _config.SyncInboxProcesses;
+        ChkCfgToastNewInbox.IsChecked = _config.ToastNewInboxProcesses;
+        ChkCfgMonitorAcompanhamento.IsChecked = _config.MonitorAcompanhamento;
         SldFenceOpacity.Value = _config.FenceOpacity;
 
         var (u, p) = CredentialStore.LoadCredential();
@@ -538,7 +606,6 @@ public partial class MainWindow : Window
                 _config.PrimaryApi = primaryApi;
 
             _config.SeiUsuarioNome = TxtCfgNomeUsuario.Text.Trim();
-            _config.UserKeywordsRaw = TxtCfgKeywords.Text.Trim();
 
             if (int.TryParse(TxtCfgIntervaloMinutos.Text.Trim(), out var interval))
                 _config.CheckIntervalMinutes = interval;
@@ -547,6 +614,9 @@ public partial class MainWindow : Window
             _config.TaskbarWidgetEnabled = ChkCfgTaskbarWidget.IsChecked == true;
             _config.StartMinimized = ChkCfgStartMinimized.IsChecked == true;
             _config.CloseToTray = ChkCfgCloseToTray.IsChecked == true;
+            _config.SyncInboxProcesses = ChkCfgSyncInbox.IsChecked == true;
+            _config.ToastNewInboxProcesses = ChkCfgToastNewInbox.IsChecked == true;
+            _config.MonitorAcompanhamento = ChkCfgMonitorAcompanhamento.IsChecked == true;
             _config.FenceOpacity = SldFenceOpacity.Value;
             Config.StartWithWindows = ChkCfgStartWithWindows.IsChecked == true;
 
@@ -567,6 +637,18 @@ public partial class MainWindow : Window
         {
             MessageBox.Show($"Erro ao salvar configurações: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void OnTestToastClick(object sender, RoutedEventArgs e)
+    {
+        // Usa um processo real do monitor, para o botão "Abrir processo" funcionar de verdade.
+        var process = _db.ListMonitoredProcesses().FirstOrDefault();
+        if (process == null)
+        {
+            MessageBox.Show("Ainda não há processos monitorados. Sincronize com o SEI e tente de novo.", "Testar toast", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        ToastWindow.Notify(process, "🔔 Teste de notificação", OpenDetailWindow);
     }
 
     private async void OnTestConnectionClick(object sender, RoutedEventArgs e)

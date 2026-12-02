@@ -200,7 +200,7 @@ public class UiMilestone4Tests : IDisposable
         Assert.Equal(4, vm.CountMonitored);
         Assert.Equal(3, vm.CountNewActivities); // 101, 102, 103 não lidos
         Assert.Equal(1, vm.CountDestined);      // 102
-        Assert.Equal(1, vm.CountAttention);     // 103
+        Assert.Equal(3, vm.CountAttention);     // Geral: 101, 103, 104 (caixa sem atribuição)
     }
 
     [Fact]
@@ -562,7 +562,7 @@ public class UiMilestone4Tests : IDisposable
         Assert.Contains("Carlos", vm.Greeting);
         Assert.Equal("Unidade: GINFO", vm.Subheader);
         Assert.Equal(1, vm.CountDestinados);
-        Assert.Equal(1, vm.CountTerceiros);
+        Assert.Equal(0, vm.CountTerceiros); // Geral: o único da caixa está atribuído
         Assert.Equal(1, vm.CountAcomp);
         Assert.Equal(1, vm.CountCaixa);
 

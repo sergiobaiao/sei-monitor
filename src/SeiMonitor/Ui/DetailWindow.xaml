@@ -154,33 +154,51 @@
             <!-- ABA B: ÁRVORE / LISTA DE DOCUMENTOS -->
             <TabItem Header="📁 Documentos do Processo" FontSize="13" FontWeight="SemiBold">
                 <Grid Margin="0,10,0,0">
-                    <DataGrid x:Name="DgDocuments" AutoGenerateColumns="False" IsReadOnly="True"
-                              SelectionMode="Single" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
-                              Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}"
-                              BorderThickness="1" RowHeight="38">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="DOCUMENTO" Binding="{Binding NomeComposto}" Width="*" FontWeight="SemiBold"/>
-                            <DataGridTextColumn Header="NÚMERO" Binding="{Binding ProtocoloFormatado}" Width="160"/>
-                            <DataGridTextColumn Header="TIPO" Binding="{Binding TipoDocumento}" Width="110"/>
-                            <DataGridTextColumn Header="INCLUSÃO" Binding="{Binding DataInclusao}" Width="140"/>
-                            <DataGridTemplateColumn Header="STATUS" Width="130">
-                                <DataGridTemplateColumn.CellTemplate>
+                    <!-- Árvore no estilo do SEI: processo na raiz, documentos na ordem do processo. -->
+                    <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="12,10">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="📂" FontSize="15" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Text, ElementName=TxtProtocolo}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <ListBox x:Name="DgDocuments" BorderThickness="0" Background="Transparent" Padding="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+                                        <Setter Property="ToolTip" Value="{Binding Tipo}"/>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Border Background="{DynamicResource UrgentBrush}" CornerRadius="3" Padding="4,1" Margin="2,0"
+                                        <StackPanel Orientation="Horizontal" Margin="8,3,0,3">
+                                            <TextBlock Text="┊─" Foreground="{DynamicResource FgDim}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Glyph}" FontSize="13" Foreground="{DynamicResource PillNewDocsBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="DocName" Text="{Binding NomeComposto}" FontSize="13" VerticalAlignment="Center"/>
+                                            <Border Background="{DynamicResource UrgentBrush}" CornerRadius="3" Padding="4,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                                     Visibility="{Binding Cancelado, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="Cancelado" FontSize="9" Foreground="#FFFFFF"/>
                                             </Border>
-                                            <Border Background="{DynamicResource PillMonitoredBrush}" CornerRadius="3" Padding="4,1" Margin="2,0"
+                                            <Border Background="{DynamicResource PillMonitoredBrush}" CornerRadius="3" Padding="4,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                                     Visibility="{Binding Sigiloso, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="Sigiloso" FontSize="9" Foreground="#FFFFFF"/>
                                             </Border>
                                         </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Cancelado}" Value="True">
+                                                <Setter TargetName="DocName" Property="TextDecorations" Value="Strikethrough"/>
+                                                <Setter TargetName="DocName" Property="Foreground" Value="{DynamicResource FgDim}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding PodeVisualizar}" Value="False">
+                                                <Setter TargetName="DocName" Property="Foreground" Value="{DynamicResource FgDim}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
                 </Grid>
             </TabItem>
         </TabControl>

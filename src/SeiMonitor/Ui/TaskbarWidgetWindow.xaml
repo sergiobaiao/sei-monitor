@@ -39,13 +39,13 @@
                 </StackPanel>
 
                 <!-- Para Mim -->
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,0" ToolTip="Destinados a Você">
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,0" ToolTip="Atribuídos a Você">
                     <TextBlock Text="🎯" FontSize="11" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,3,0"/>
                     <TextBlock x:Name="TxtIndParaMim" Text="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Terceiros -->
-                <StackPanel Orientation="Horizontal" ToolTip="Abertos por Terceiro (GINFO)">
+                <StackPanel Orientation="Horizontal" ToolTip="Geral: caixa sem atribuição a você">
                     <TextBlock Text="👁️" FontSize="11" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,3,0"/>
                     <TextBlock x:Name="TxtIndTerceiros" Text="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center"/>
                 </StackPanel>
