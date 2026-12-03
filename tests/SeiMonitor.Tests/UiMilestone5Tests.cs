@@ -935,7 +935,7 @@ public class UiMilestone5Tests : IDisposable
                 window.RefreshAll();
                 var overview = (System.Windows.Controls.ItemsControl)window.FindName("ListOverviewInbox");
                 var recent = (System.Windows.Controls.ItemsControl)window.FindName("ListRecentProcesses");
-                Assert.Equal(new[] { "inbox", "both" }, overview.Items.Cast<MonitoredProcess>().Select(p => p.Id));
+                Assert.Equal(new[] { "both", "inbox" }, overview.Items.Cast<MonitoredProcess>().Select(p => p.Id)); // mais recente primeiro
                 Assert.Equal(new[] { "monitoring", "both", "inbox" }, recent.Items.Cast<MonitoredProcess>().Select(p => p.Id));
                 Assert.Null(window.FindName("TabInbox"));
 

@@ -1310,14 +1310,18 @@ public sealed class FenceViewModel : INotifyPropertyChanged
             var filterGroup = string.IsNullOrWhiteSpace(SelectedGroupId) ? null : SelectedGroupId;
             var processes = _db.ListMonitoredProcesses(origem: null, idGrupo: filterGroup);
 
+            // Mesmas regras da janela principal: não lido só existe na caixa.
+            static bool NaCaixa(MonitoredProcess p) => p.Origem is "CAIXA_ENTRADA" or "AMBOS";
             CountMonitored = processes.Count;
-            CountNewActivities = processes.Count(p => !p.IsReadLocally);
-            CountDestined = processes.Count(p => p.DestinadoAoUsuario && !p.IsReadLocally);
+            CountNewActivities = processes.Count(p => NaCaixa(p) && !p.IsReadLocally);
+            CountDestined = processes.Count(p => p.DestinadoAoUsuario);
             // Geral: caixa sem atribuição ao usuário logado (sem ninguém ou com outra pessoa).
-            CountAttention = processes.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.DestinadoAoUsuario);
+            CountAttention = processes.Count(p => NaCaixa(p) && !p.DestinadoAoUsuario);
 
+            // Lista: caixa de entrada (com grupo escolhido, os processos do grupo), mais recentes primeiro.
+            var listed = filterGroup == null ? processes.Where(NaCaixa) : processes;
             DisplayedProcesses.Clear();
-            foreach (var proc in processes.OrderByDescending(p => p.UltimaAtividadeData).Take(50))
+            foreach (var proc in listed.OrderByDescending(p => p.UltimaAtividadeOrdem ?? DateTime.MinValue).Take(50))
             {
                 DisplayedProcesses.Add(proc);
             }

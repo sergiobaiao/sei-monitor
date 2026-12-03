@@ -155,23 +155,23 @@
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <DockPanel Grid.Row="0">
-                                            <TextBlock Text="{Binding ProtocoloFormatado}" FontWeight="Bold" FontSize="11">
-                                                <!-- Não lido em vermelho -->
+                                            <TextBlock Text="{Binding ProtocoloFormatado}" FontSize="11">
+                                                <!-- Mesma regra da janela principal: não lido em negrito vermelho, lido normal. -->
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
+                                                        <Setter Property="FontWeight" Value="Normal"/>
                                                         <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsReadLocally}" Value="False">
+                                                                <Setter Property="FontWeight" Value="Bold"/>
                                                                 <Setter Property="Foreground" Value="{DynamicResource UrgentBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <TextBlock Text="🎯" Visibility="{Binding DestinadoAoUsuario, Converter={StaticResource BoolToVis}}"
-                                                       Foreground="{DynamicResource Fg}" FontSize="10" Margin="4,0,0,0" ToolTip="Destinado a você"/>
                                         </DockPanel>
-                                        <TextBlock Grid.Row="1" Text="{Binding UltimaAtividadeExibida}" FontSize="10" Foreground="{DynamicResource FgMuted}"
+                                        <TextBlock Grid.Row="1" Text="{Binding DescricaoExibida}" ToolTip="{Binding DescricaoExibida}" FontSize="10" Foreground="{DynamicResource FgMuted}"
                                                    TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </Grid>
                                 </Border>

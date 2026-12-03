@@ -21,8 +21,8 @@ public sealed class MonitoredProcess
     public string ObservacaoOuDescricao => !string.IsNullOrWhiteSpace(Observacao) ? Observacao! : DescricaoExibida;
     /// <summary>Data do último andamento para ordenação (texto dd/MM/yyyy HH:mm:ss não ordena).</summary>
     public DateTime? UltimaAtividadeOrdem => DateTime.TryParseExact(UltimaAtividadeData?.Trim(),
-        new[] { "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy HH:mm", "dd/MM/yyyy" }, System.Globalization.CultureInfo.InvariantCulture,
-        System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+        new[] { "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy HH:mm", "dd/MM/yyyy", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd" },
+        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
     public string DescricaoExibida => TextAnalyzer.ToDisplayText(Descricao) is { Length: > 0 } text ? text : "Sem descrição";
     public string TipoProcessoExibido => TextAnalyzer.ToDisplayText(TipoProcesso) is { Length: > 0 } text ? text : "Tipo não informado";
     public string UltimaAtividadeExibida => TextAnalyzer.ToDisplayText(UltimaAtividadeDesc);

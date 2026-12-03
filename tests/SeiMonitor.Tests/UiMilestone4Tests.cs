@@ -198,7 +198,7 @@ public class UiMilestone4Tests : IDisposable
         var vm = new FenceViewModel(_config, _db, _mockPoller, _dispatcher, _mockShell);
 
         Assert.Equal(4, vm.CountMonitored);
-        Assert.Equal(3, vm.CountNewActivities); // 101, 102, 103 não lidos
+        Assert.Equal(2, vm.CountNewActivities); // 101, 103: não lido só conta na caixa (102 é acompanhamento)
         Assert.Equal(1, vm.CountDestined);      // 102
         Assert.Equal(3, vm.CountAttention);     // Geral: 101, 103, 104 (caixa sem atribuição)
     }
@@ -270,7 +270,7 @@ public class UiMilestone4Tests : IDisposable
         // Remove filtro
         vm.SelectGroup(null);
         Assert.Equal(2, vm.CountMonitored);
-        Assert.Equal(2, vm.DisplayedProcesses.Count);
+        Assert.Empty(vm.DisplayedProcesses); // sem grupo o fence lista só a caixa; os dois são só acompanhamento
     }
 
     [Fact]
