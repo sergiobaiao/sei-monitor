@@ -142,17 +142,17 @@ public partial class MainWindow : Window
     {
         if (TxtCardMonitored == null || ListRecentProcesses == null || _allProcesses == null) return;
 
-        int countMonitored = _allProcesses.Count;
         int countNew = _allProcesses.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.IsReadLocally);
-        int countDestined = _allProcesses.Count(p => p.DestinadoAoUsuario);
+        int countDestined = _allProcesses.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && p.DestinadoAoUsuario);
         // Geral: na caixa e não atribuído ao usuário logado (sem atribuição ou atribuído a outra pessoa).
         int countAttention = _allProcesses.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.DestinadoAoUsuario);
         int caixa = _allProcesses.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS");
         int acompanhamento = _allProcesses.Count(p => p.Origem is "ACOMPANHAMENTO" or "AMBOS");
         int ambos = _allProcesses.Count(p => p.Origem == "AMBOS");
 
-        TxtCardMonitored.Text = countMonitored.ToString();
-        TxtCardMonitoredSource.Text = $"{caixa} na Caixa de Entrada + {acompanhamento} em Acompanhamento Especial − {ambos} nos dois";
+        TxtCardInbox.Text = caixa.ToString();
+        TxtCardMonitored.Text = acompanhamento.ToString();
+        TxtCardMonitoredSource.Text = ambos > 0 ? $"Em Acompanhamento Especial ({ambos} também na caixa)" : "Em Acompanhamento Especial";
         TxtCardAttentionTitle.Text = string.IsNullOrWhiteSpace(_config.SeiUnidadeSigla) ? "GERAL DA UNIDADE" : $"GERAL {_config.SeiUnidadeSigla.Split('/').Last()}";
         TxtCardNewActivities.Text = countNew.ToString();
         TxtCardDestined.Text = countDestined.ToString();

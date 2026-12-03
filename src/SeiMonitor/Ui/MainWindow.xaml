@@ -260,16 +260,16 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
                     <StackPanel>
                         <!-- Cards de Resumo (KPIs) -->
-                        <UniformGrid Columns="4" Rows="1">
-                            <!-- Card Monitorados -->
-                            <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,10,0">
+                        <UniformGrid Columns="5" Rows="1">
+                            <!-- Card Caixa de Entrada -->
+                            <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,5,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                        <TextBlock Text="📂" FontSize="16" Margin="0,0,6,0"/>
-                                        <TextBlock Text="PROCESSOS MONITORADOS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillMonitoredBrush}"/>
+                                        <TextBlock Text="📥" FontSize="16" Margin="0,0,6,0"/>
+                                        <TextBlock Text="CAIXA DE ENTRADA" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillMonitoredBrush}"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="TxtCardMonitored" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <TextBlock x:Name="TxtCardMonitoredSource" Text="Caixa de Entrada + Acompanhamento Especial" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtCardInbox" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
+                                    <TextBlock Text="Processos abertos na unidade" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
@@ -293,12 +293,12 @@
                                         <TextBlock Text="ATRIBUÍDOS A VOCÊ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillDestinedBrush}"/>
                                     </StackPanel>
                                     <TextBlock x:Name="TxtCardDestined" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
-                                    <TextBlock Text="Atribuídos a você no SEI" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Na Caixa de Entrada, atribuídos a você" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
 
                             <!-- Card Atenção GINFO -->
-                            <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="10,0,0,0">
+                            <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="5,0,5,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="⚠️" FontSize="16" Margin="0,0,6,0"/>
@@ -306,6 +306,18 @@
                                     </StackPanel>
                                     <TextBlock x:Name="TxtCardAttention" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
                                     <TextBlock Text="Na caixa, não atribuídos ou atribuídos a outros" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card Monitorados (Acompanhamento Especial) -->
+                            <Border Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="10,0,0,0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="📂" FontSize="16" Margin="0,0,6,0"/>
+                                        <TextBlock Text="PROCESSOS MONITORADOS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillMonitoredBrush}"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtCardMonitored" Text="0" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Fg}"/>
+                                    <TextBlock x:Name="TxtCardMonitoredSource" Text="Em Acompanhamento Especial" FontSize="11" Foreground="{DynamicResource FgDim}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
                         </UniformGrid>

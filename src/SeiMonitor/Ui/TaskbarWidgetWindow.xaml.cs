@@ -191,11 +191,12 @@ public partial class TaskbarWidgetWindow : Window
         try
         {
             var processes = _db.ListMonitoredProcesses();
-            int monitorados = processes.Count;
-            int destinados = processes.Count(p => p.DestinadoAoUsuario);
+            int monitorados = processes.Count(p => p.Origem is "ACOMPANHAMENTO" or "AMBOS");
+            int destinados = processes.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && p.DestinadoAoUsuario);
             int abertos = processes.Count(p => p.AbertoPorTerceiro);
             int novos = processes.Count(p => !p.IsReadLocally);
 
+            TxtIndCaixa.Text = processes.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS").ToString();
             TxtIndMonitorados.Text = monitorados.ToString();
             TxtIndNovos.Text = novos.ToString();
             TxtIndParaMim.Text = destinados.ToString();
