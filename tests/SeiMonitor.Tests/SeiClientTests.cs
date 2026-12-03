@@ -659,6 +659,19 @@ public class SeiClientTests
     }
 
     [Fact]
+    public void NewestFirst_OrdersByRealDate_NotText()
+    {
+        var sorted = SeiActivityItem.NewestFirst(new[]
+        {
+            new SeiActivityItem("1", "05/10/2026", "12:41:17", "a", null, null),
+            new SeiActivityItem("2", "03/12/2026", "08:50:53", "b", null, null),
+            new SeiActivityItem("3", "02/10/2026", "10:16:27", "c", null, null),
+        });
+
+        Assert.Equal(new[] { "2", "1", "3" }, sorted.Select(a => a.Id));
+    }
+
+    [Fact]
     public async Task T12_SearchProcesses_OmittedData_ReturnsEmptyList()
     {
         var handler = new MockHttpMessageHandler();

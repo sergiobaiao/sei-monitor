@@ -1238,6 +1238,7 @@ public sealed class SeiClient : ISeiClient
             .Select(ParseWsseiDocument).ToList();
         var atividades = (await ListWsseiPagesAsync($"{baseUrl}/atividade/listar?procedimento={idProcedimento}", unidade, ct).ConfigureAwait(false))
             .Select(ParseWsseiActivity).ToList();
+        atividades = SeiActivityItem.NewestFirst(atividades); // o WSSEI não garante a ordem
 
         return new ProcessDetail(
             idProcedimento,

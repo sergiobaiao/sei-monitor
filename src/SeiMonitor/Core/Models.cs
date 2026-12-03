@@ -165,7 +165,17 @@ public sealed record SeiActivityItem(
     string Descricao,
     string? Unidade,
     string? Usuario
-);
+)
+{
+    /// <summary>Data e hora do andamento (texto dd/MM/yyyy não ordena). MinValue quando ilegível.</summary>
+    public DateTime Quando => DateTime.TryParseExact($"{Data?.Trim()} {Hora?.Trim()}".Trim(),
+        new[] { "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy HH:mm", "dd/MM/yyyy", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd" }, System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out var d) ? d : DateTime.MinValue;
+
+    /// <summary>Mais recente primeiro; empate pelo id numérico.</summary>
+    public static List<SeiActivityItem> NewestFirst(IEnumerable<SeiActivityItem> items) =>
+        items.OrderByDescending(a => a.Quando).ThenByDescending(a => long.TryParse(a.Id, out var id) ? id : 0).ToList();
+}
 
 public sealed record ProcessDetail(
     string IdProcedimento,

@@ -1095,10 +1095,7 @@ public sealed class DetailWindowViewModel : INotifyPropertyChanged
                     Activities.Clear();
                     TimelineItems.Clear();
 
-                    var sortedActivities = details.Atividades
-                        .OrderByDescending(a => a.Data)
-                        .ThenByDescending(a => a.Hora)
-                        .ThenByDescending(a => long.TryParse(a.Id, out var id) ? id : 0);
+                    var sortedActivities = SeiActivityItem.NewestFirst(details.Atividades);
 
                     foreach (var act in sortedActivities)
                     {
