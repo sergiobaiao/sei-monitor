@@ -1321,7 +1321,7 @@ public sealed class FenceViewModel : INotifyPropertyChanged
             // Lista: caixa de entrada (com grupo escolhido, os processos do grupo), mais recentes primeiro.
             var listed = filterGroup == null ? processes.Where(NaCaixa) : processes;
             DisplayedProcesses.Clear();
-            foreach (var proc in listed.OrderByDescending(p => p.UltimaAtividadeOrdem ?? DateTime.MinValue).Take(50))
+            foreach (var proc in MonitoredProcess.InSeiInboxOrder(listed).Take(50))
             {
                 DisplayedProcesses.Add(proc);
             }

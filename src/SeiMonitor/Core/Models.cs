@@ -18,6 +18,11 @@ public sealed class MonitoredProcess
     public string? UsuarioGerador { get; set; }
     /// <summary>Siglas das unidades onde o processo está aberto. Null = ainda não consultado.</summary>
     public string? UnidadeAtual { get; set; }
+    /// <summary>Posição na Caixa de Entrada do SEI (0 = primeiro da tela). Null fora da caixa.</summary>
+    public int? OrdemCaixa { get; set; }
+    /// <summary>Ordem das listas da caixa: a mesma da tela do SEI; sem posição, último andamento mais recente.</summary>
+    public static IEnumerable<MonitoredProcess> InSeiInboxOrder(IEnumerable<MonitoredProcess> items) =>
+        items.OrderBy(p => p.OrdemCaixa ?? int.MaxValue).ThenByDescending(p => p.UltimaAtividadeOrdem ?? DateTime.MinValue);
     public string ObservacaoOuDescricao => !string.IsNullOrWhiteSpace(Observacao) ? Observacao! : DescricaoExibida;
     /// <summary>Data do último andamento para ordenação (texto dd/MM/yyyy HH:mm:ss não ordena).</summary>
     public DateTime? UltimaAtividadeOrdem => DateTime.TryParseExact(UltimaAtividadeData?.Trim(),

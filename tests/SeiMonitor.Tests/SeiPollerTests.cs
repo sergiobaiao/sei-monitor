@@ -196,6 +196,24 @@ public class SeiPollerTests : IDisposable
     }
 
     [Fact]
+    public async Task PollOnceAsync_KeepsSeiInboxOrder_ForCachedProcesses()
+    {
+        _config.SyncInboxProcesses = false;
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "1", ProtocoloFormatado = "A", Origem = "CAIXA_ENTRADA", UltimaAtividadeData = "02/12/2026", UnidadeAtual = "" });
+        _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "2", ProtocoloFormatado = "B", Origem = "CAIXA_ENTRADA", UltimaAtividadeData = "01/01/2020", UnidadeAtual = "" });
+        _client.SearchResult = new ProcessListResult(2, new List<SeiProcessItem>
+        {
+            new("2", "B", null, null, null, null, null), // SEI mostra B primeiro (recebido por último)
+            new("1", "A", null, null, null, null, null)
+        });
+
+        await _poller.PollOnceAsync();
+
+        var ordered = MonitoredProcess.InSeiInboxOrder(_db.ListMonitoredProcesses()).Select(p => p.Id);
+        Assert.Equal(new[] { "2", "1" }, ordered);
+    }
+
+    [Fact]
     public async Task PollOnceAsync_ReadStateMirrorsSei_BothDirections()
     {
         _db.UpsertMonitoredProcess(new MonitoredProcess { Id = "1", ProtocoloFormatado = "A", Origem = "CAIXA_ENTRADA", TotalDocumentos = 3, UnidadeAtual = "" });

@@ -248,10 +248,13 @@ public sealed class SeiPoller : ISeiPoller
             {
                 var inbox = await _client.ListInboxAsync(unidade, ct).ConfigureAwait(false);
                 inboxOk = true;
+                int ordem = 0;
                 foreach (var item in inbox.Where(i => !string.IsNullOrWhiteSpace(i.IdProcedimento)))
                 {
+                    // A listagem vem na ordem da tela do SEI (recebidos, depois gerados): guarda a posição.
                     candidates[item.IdProcedimento] = new CandidateProcess(
-                        item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "CAIXA_ENTRADA", null, Visualizado: item.Visualizado);
+                        item.IdProcedimento, item.ProtocoloFormatado, item.Descricao, item.TipoProcesso, "CAIXA_ENTRADA", null,
+                        Visualizado: item.Visualizado, OrdemCaixa: ordem++);
                 }
             }
             catch (SeiException ex) when (ex.ErrorCode == SeiErrorCode.NaoConfigurado)
@@ -353,7 +356,8 @@ public sealed class SeiPoller : ISeiPoller
                 {
                     string origem = keepInbox && keepAcompanhamento ? "AMBOS" : keepInbox ? "CAIXA_ENTRADA" : "ACOMPANHAMENTO";
                     candidates[p.Id] = new CandidateProcess(p.Id, p.ProtocoloFormatado, p.Descricao, p.TipoProcesso, origem,
-                        keepAcompanhamento ? p.IdGrupoEspecial : null, keepAcompanhamento ? p.Observacao : null);
+                        keepAcompanhamento ? p.IdGrupoEspecial : null, keepAcompanhamento ? p.Observacao : null,
+                        OrdemCaixa: keepInbox ? p.OrdemCaixa : null);
                 }
                 else if (_db.DeleteMonitoredProcess(p.Id))
                 {
@@ -396,11 +400,13 @@ public sealed class SeiPoller : ISeiPoller
                     cached != null && cached.ProtocoloFormatado != cached.Id)
                 {
                     bool assigned = IsAssigned(cached.Id, cached.DestinadoAoUsuario);
-                    if (cached.Origem != candidate.Origem || cached.IdGrupoEspecial != candidate.IdGrupoEspecial || cached.DestinadoAoUsuario != assigned)
+                    if (cached.Origem != candidate.Origem || cached.IdGrupoEspecial != candidate.IdGrupoEspecial || cached.DestinadoAoUsuario != assigned ||
+                        cached.OrdemCaixa != candidate.OrdemCaixa)
                     {
                         cached.Origem = candidate.Origem;
                         cached.IdGrupoEspecial = candidate.IdGrupoEspecial;
                         cached.DestinadoAoUsuario = assigned;
+                        cached.OrdemCaixa = candidate.OrdemCaixa;
                         _db.UpsertMonitoredProcess(cached);
                     }
                     ApplySeiReadState(candidate, cached);
@@ -448,12 +454,13 @@ public sealed class SeiPoller : ISeiPoller
                     // Só grava origem/grupo quando as listas do SEI mudaram.
                     bool assigned = IsAssigned(cached!.Id, cached.DestinadoAoUsuario);
                     if (candidate.Origem != cached.Origem || candidate.IdGrupoEspecial != cached.IdGrupoEspecial || cached.DestinadoAoUsuario != assigned ||
-                        candidate.Observacao != cached.Observacao)
+                        candidate.Observacao != cached.Observacao || candidate.OrdemCaixa != cached.OrdemCaixa)
                     {
                         cached.Origem = candidate.Origem;
                         cached.IdGrupoEspecial = candidate.IdGrupoEspecial;
                         cached.DestinadoAoUsuario = assigned;
                         cached.Observacao = candidate.Observacao;
+                        cached.OrdemCaixa = candidate.OrdemCaixa;
                         _db.UpsertMonitoredProcess(cached);
                     }
                     ApplySeiReadState(candidate, cached);
@@ -543,6 +550,7 @@ public sealed class SeiPoller : ISeiPoller
                     UltimaAtividadeDesc = lastDesc,
                     UltimoUsuarioNome = lastUser,
                     Observacao = candidate.Observacao,
+                    OrdemCaixa = candidate.OrdemCaixa,
                     // Andamentos vêm do mais recente ao mais antigo: o último é a geração do processo.
                     UsuarioGerador = detail.Atividades?.LastOrDefault()?.Usuario ?? cached?.UsuarioGerador,
                     UnidadeAtual = string.Join(", ", detail.UnidadesAbertas ?? new List<string>()),
@@ -700,7 +708,8 @@ public sealed class SeiPoller : ISeiPoller
         string Origem,
         string? IdGrupoEspecial,
         string? Observacao = null,
-        bool? Visualizado = null
+        bool? Visualizado = null,
+        int? OrdemCaixa = null
     );
 
     /// <summary>Alguma lista diz "não visualizado": não visualizado. Senão o que se souber.</summary>

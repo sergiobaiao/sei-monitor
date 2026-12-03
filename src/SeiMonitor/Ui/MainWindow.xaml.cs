@@ -201,8 +201,7 @@ public partial class MainWindow : Window
             );
         }
 
-        // Mais recentes primeiro (último andamento, data real).
-        var inbox = query.OrderByDescending(p => p.UltimaAtividadeOrdem ?? DateTime.MinValue).ToList();
+        var inbox = MonitoredProcess.InSeiInboxOrder(query).ToList();
         ListOverviewInbox.ItemsSource = inbox;
         TxtOverviewInboxEmpty.Visibility = inbox.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TxtOverviewInboxEmpty.Text = string.IsNullOrEmpty(filter) && RbFilterAll?.IsChecked == true
