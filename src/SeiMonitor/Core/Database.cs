@@ -39,7 +39,7 @@ public sealed class Database : IDisposable
             _connectionString = new SqliteConnectionStringBuilder
             {
                 DataSource = path,
-                DefaultTimeout = 10,
+                DefaultTimeout = 30,
                 Mode = SqliteOpenMode.ReadWriteCreate
             }.ToString();
         }
@@ -52,7 +52,10 @@ public sealed class Database : IDisposable
         var conn = new SqliteConnection(_connectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;";
+        // busy_timeout primeiro: qualquer comando seguinte já espera o lock em vez de falhar.
+        // synchronous=NORMAL com WAL: sem fsync por commit (escritas concorrentes não se atropelam);
+        // nunca corrompe, só pode perder o último commit numa queda de energia — aceitável para cache do SEI.
+        cmd.CommandText = "PRAGMA busy_timeout = 30000; PRAGMA synchronous = NORMAL;";
         cmd.ExecuteNonQuery();
         return conn;
     }
@@ -60,6 +63,12 @@ public sealed class Database : IDisposable
     public void InitializeDatabase()
     {
         using var conn = OpenConnection();
+        // WAL é persistente no arquivo: basta ligar uma vez.
+        using (var wal = conn.CreateCommand())
+        {
+            wal.CommandText = "PRAGMA journal_mode = WAL;";
+            wal.ExecuteNonQuery();
+        }
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS settings (
