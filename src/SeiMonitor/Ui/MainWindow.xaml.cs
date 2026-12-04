@@ -669,6 +669,12 @@ public partial class MainWindow : Window
     internal async Task CheckForUpdatesAsync(bool interactive = false)
     {
         if (!BtnCheckUpdates.IsEnabled) return;
+        if (UpdateService.IsManagedInstall(AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)))
+        {
+            if (interactive)
+                MessageBox.Show("Esta instalação é gerenciada pela TI (MSI). As atualizações chegam pela política de instalação.", "Atualizações", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         BtnCheckUpdates.IsEnabled = false;
         bool installAccepted = false;
         try

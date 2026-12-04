@@ -157,7 +157,8 @@ public partial class FenceWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(FenceViewModel.CountMonitored) ||
+        if (e.PropertyName == nameof(FenceViewModel.CountInbox) ||
+            e.PropertyName == nameof(FenceViewModel.CountMonitored) ||
             e.PropertyName == nameof(FenceViewModel.CountNewActivities) ||
             e.PropertyName == nameof(FenceViewModel.CountDestined) ||
             e.PropertyName == nameof(FenceViewModel.CountAttention))
@@ -172,6 +173,7 @@ public partial class FenceWindow : Window
 
     private void UpdatePills()
     {
+        TxtCntInbox.Text = _viewModel.CountInbox.ToString();
         TxtCntMonitored.Text = _viewModel.CountMonitored.ToString();
         TxtCntNewDocs.Text = _viewModel.CountNewActivities.ToString();
         TxtCntDestined.Text = _viewModel.CountDestined.ToString();

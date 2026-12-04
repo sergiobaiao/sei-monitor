@@ -14,6 +14,14 @@ internal sealed class UpdateService(HttpClient httpClient)
     private const string InstallerName = "SEI-Monitor-Setup-win-x64.exe";
     private const long MaxInstallerSize = 256 * 1024 * 1024;
 
+    /// <summary>
+    /// Instalação via MSI (Arquivos de Programas) é gerenciada pela TI: o auto-update por usuário
+    /// criaria uma segunda cópia em %LOCALAPPDATA%, então fica desligado.
+    /// </summary>
+    public static bool IsManagedInstall(string baseDirectory, string programFiles) =>
+        !string.IsNullOrEmpty(programFiles) &&
+        Path.GetFullPath(baseDirectory).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(programFiles)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
     public async Task<UpdatePackage?> CheckAsync(Version installedVersion, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, ReleaseApi);

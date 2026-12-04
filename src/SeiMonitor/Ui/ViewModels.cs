@@ -1178,6 +1178,7 @@ public sealed class FenceViewModel : INotifyPropertyChanged
     private readonly IUiDispatcher _dispatcher;
     private readonly IShellInterop _shell;
 
+    private int _countInbox;
     private int _countMonitored;
     private int _countNewActivities;
     private int _countDestined;
@@ -1212,6 +1213,13 @@ public sealed class FenceViewModel : INotifyPropertyChanged
         RefreshCounts();
     }
 
+    public int CountInbox
+    {
+        get => _countInbox;
+        private set => SetField(ref _countInbox, value);
+    }
+
+    /// <summary>Processos em Acompanhamento Especial.</summary>
     public int CountMonitored
     {
         get => _countMonitored;
@@ -1312,9 +1320,10 @@ public sealed class FenceViewModel : INotifyPropertyChanged
 
             // Mesmas regras da janela principal: não lido só existe na caixa.
             static bool NaCaixa(MonitoredProcess p) => p.Origem is "CAIXA_ENTRADA" or "AMBOS";
-            CountMonitored = processes.Count;
+            CountInbox = processes.Count(NaCaixa);
+            CountMonitored = processes.Count(p => p.Origem is "ACOMPANHAMENTO" or "AMBOS");
             CountNewActivities = processes.Count(p => NaCaixa(p) && !p.IsReadLocally);
-            CountDestined = processes.Count(p => p.DestinadoAoUsuario);
+            CountDestined = processes.Count(p => NaCaixa(p) && p.DestinadoAoUsuario);
             // Geral: caixa sem atribuição ao usuário logado (sem ninguém ou com outra pessoa).
             CountAttention = processes.Count(p => NaCaixa(p) && !p.DestinadoAoUsuario);
 

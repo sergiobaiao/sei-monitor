@@ -197,9 +197,10 @@ public class UiMilestone4Tests : IDisposable
 
         var vm = new FenceViewModel(_config, _db, _mockPoller, _dispatcher, _mockShell);
 
-        Assert.Equal(4, vm.CountMonitored);
+        Assert.Equal(3, vm.CountInbox);         // 101, 103, 104
+        Assert.Equal(1, vm.CountMonitored);     // 102 (acompanhamento)
         Assert.Equal(2, vm.CountNewActivities); // 101, 103: não lido só conta na caixa (102 é acompanhamento)
-        Assert.Equal(1, vm.CountDestined);      // 102
+        Assert.Equal(0, vm.CountDestined);      // 102 é atribuído, mas não está na caixa
         Assert.Equal(3, vm.CountAttention);     // Geral: 101, 103, 104 (caixa sem atribuição)
     }
 
@@ -207,7 +208,7 @@ public class UiMilestone4Tests : IDisposable
     public void G4_FenceViewModel_ProcessChanged_UpdatesPillCounts()
     {
         var vm = new FenceViewModel(_config, _db, _mockPoller, _dispatcher, _mockShell);
-        Assert.Equal(0, vm.CountMonitored);
+        Assert.Equal(0, vm.CountInbox);
 
         var proc = new MonitoredProcess
         {
@@ -221,7 +222,7 @@ public class UiMilestone4Tests : IDisposable
 
         _mockPoller.RaiseProcessChanged(new ProcessChangedEventArgs(proc, UpdateType.NewProcess));
 
-        Assert.Equal(1, vm.CountMonitored);
+        Assert.Equal(1, vm.CountInbox);
         Assert.Equal(1, vm.CountDestined);
         Assert.Equal(1, vm.CountNewActivities);
     }
@@ -263,7 +264,7 @@ public class UiMilestone4Tests : IDisposable
         // Filtra por grupo Urgentes
         vm.SelectGroup("GRP_URG");
         Assert.Equal(1, vm.CountMonitored);
-        Assert.Equal(1, vm.CountDestined);
+        Assert.Equal(0, vm.CountDestined); // atribuídos só contam na caixa
         Assert.Single(vm.DisplayedProcesses);
         Assert.Equal("301", vm.DisplayedProcesses[0].Id);
 

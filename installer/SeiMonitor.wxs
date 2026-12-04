@@ -1,0 +1,29 @@
+<!-- MSI por máquina para implantação via GPO/Intune. Build: wix build -arch x64 -d AppVersion=X -d PublishDir=DIR -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="SEI Monitor" Manufacturer="SEI Monitor" Version="$(var.AppVersion)"
+           UpgradeCode="0a713568-fc69-4b96-8207-240ef16168eb" Scope="perMachine"
+           Language="1046" Codepage="1252">
+    <MajorUpgrade DowngradeErrorMessage="Uma versão mais recente do SEI Monitor já está instalada." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="SeiMonitor.ico" SourceFile="$(sys.SOURCEFILEDIR)..\src\SeiMonitor\Assets\SeiMonitor.ico" />
+    <Property Id="ARPPRODUCTICON" Value="SeiMonitor.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/sergiobaiao/sei-monitor" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SEI Monitor" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="e7fad08f-f776-4336-bb18-b34847c8f70f">
+        <Shortcut Id="AppShortcut" Name="SEI Monitor" Target="[INSTALLFOLDER]SeiMonitor.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\SEI Monitor" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="SEI Monitor">
+      <Files Directory="INSTALLFOLDER" Include="$(var.PublishDir)\**" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

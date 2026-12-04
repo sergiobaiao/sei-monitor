@@ -88,6 +88,22 @@ jobs:
           & (Join-Path $compilerHome 'ISCC.exe') "/DAppVersion=$env:RELEASE_VERSION" "/DPublishDir=$publish" "/DArtifactDir=$artifacts" installer/SeiMonitor.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'WiX installation failed.' }
+          $msi = Join-Path $artifacts 'SEI-Monitor-win-x64.msi'
+          wix build installer/SeiMonitor.wxs -arch x64 -d "AppVersion=$env:RELEASE_VERSION" -d "PublishDir=$publish" -o $msi
+          if ($LASTEXITCODE -ne 0) { throw 'MSI compilation failed.' }
+          $msiLog = Join-Path $env:RUNNER_TEMP 'msi-install.log'
+          $msiRun = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i',"`"$msi`"",'/qn','/norestart','/l*v',"`"$msiLog`""
+          if ($msiRun.ExitCode -ne 0) { Get-Content $msiLog -Tail 50; throw "MSI smoke test failed ($($msiRun.ExitCode))." }
+          $msiExe = Join-Path $env:ProgramFiles 'SEI Monitor\SeiMonitor.exe'
+          if ((Get-FileHash $msiExe).Hash -ne (Get-FileHash (Join-Path $publish 'SeiMonitor.exe')).Hash) {
+            throw 'MSI-installed executable differs from the published executable.'
+          }
+          $msiRun = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/x',"`"$msi`"",'/qn','/norestart'
+          if ($msiRun.ExitCode -ne 0) { throw "MSI uninstall failed ($($msiRun.ExitCode))." }
+          if (Test-Path $msiExe) { throw 'MSI uninstall left SeiMonitor.exe behind.' }
+
           $installDir = Join-Path $env:RUNNER_TEMP 'sei-monitor-install-test'
           $install = Start-Process (Join-Path $artifacts 'SEI-Monitor-Setup-win-x64.exe') -WindowStyle Hidden -Wait -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="{0}"' -f $installDir)
           if ($install.ExitCode -ne 0) { throw "Installer smoke test failed ($($install.ExitCode))." }
@@ -101,7 +117,7 @@ jobs:
           RELEASE_DRAFT: ${{ steps.version.outputs.draft }}
         run: |
           $artifacts = Join-Path $env:RUNNER_TEMP 'sei-monitor-artifacts'
-          $files = @('SEI-Monitor-Setup-win-x64.exe', 'SEI-Monitor-Portable-win-x64.zip') |
+          $files = @('SEI-Monitor-Setup-win-x64.exe', 'SEI-Monitor-win-x64.msi', 'SEI-Monitor-Portable-win-x64.zip') |
             ForEach-Object { (Get-Item (Join-Path $artifacts $_)).FullName }
           $latestTag = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>$null
           $latestFlag = '--latest'

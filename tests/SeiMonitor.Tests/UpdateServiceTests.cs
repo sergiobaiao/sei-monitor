@@ -10,6 +10,15 @@ namespace SeiMonitor.Tests;
 public sealed class UpdateServiceTests
 {
     [Theory]
+    [InlineData(@"C:\Program Files\SEI Monitor\", true)]
+    [InlineData(@"c:\program files\SEI Monitor", true)]
+    [InlineData(@"C:\Users\x\AppData\Local\Programs\SEI Monitor\", false)]
+    [InlineData(@"C:\Program Files (x86)\SEI Monitor\", false)]
+    [InlineData(@"C:\Program Files", false)]
+    public void IsManagedInstall_OnlyUnderProgramFiles(string baseDir, bool expected) =>
+        Assert.Equal(expected, UpdateService.IsManagedInstall(baseDir, @"C:\Program Files"));
+
+    [Theory]
     [InlineData("1.1.1.0", true)]
     [InlineData("1.2.0.0", false)]
     [InlineData("1.3.0.0", false)]

@@ -265,7 +265,7 @@ public class M4FenceAdversarialTests : IDisposable
 
         // Teste 1: Todos os Grupos (Sem Filtro)
         vm.SelectGroup(null);
-        Assert.Equal(10, vm.CountMonitored);
+        Assert.Equal(10, vm.CountInbox);
         Assert.Equal(6, vm.CountNewActivities); // 1, 3, 4, 5, 9, 10
         Assert.Equal(2, vm.CountDestined);      // 1, 4
         Assert.Equal(8, vm.CountAttention);     // Geral: caixa não atribuída (todos menos 1 e 4)
@@ -273,7 +273,7 @@ public class M4FenceAdversarialTests : IDisposable
 
         // Teste 2: Filtro GRP_P1
         vm.SelectGroup("GRP_P1");
-        Assert.Equal(2, vm.CountMonitored);
+        Assert.Equal(2, vm.CountInbox);
         Assert.Equal(1, vm.CountNewActivities); // 1 não lido
         Assert.Equal(1, vm.CountDestined);      // 1
         Assert.Equal(1, vm.CountAttention);     // 2
@@ -281,7 +281,7 @@ public class M4FenceAdversarialTests : IDisposable
 
         // Teste 3: Filtro GRP_P2
         vm.SelectGroup("GRP_P2");
-        Assert.Equal(3, vm.CountMonitored);
+        Assert.Equal(3, vm.CountInbox);
         Assert.Equal(3, vm.CountNewActivities); // 3, 4, 5 não lidos
         Assert.Equal(1, vm.CountDestined);      // 4
         Assert.Equal(2, vm.CountAttention);     // 3, 5
@@ -289,7 +289,7 @@ public class M4FenceAdversarialTests : IDisposable
 
         // Teste 4: Filtro GRP_P3
         vm.SelectGroup("GRP_P3");
-        Assert.Equal(3, vm.CountMonitored);
+        Assert.Equal(3, vm.CountInbox);
         Assert.Equal(0, vm.CountNewActivities); // todos lidos
         Assert.Equal(0, vm.CountDestined);
         Assert.Equal(3, vm.CountAttention);     // 6, 7, 8
@@ -297,7 +297,7 @@ public class M4FenceAdversarialTests : IDisposable
 
         // Teste 5: Grupo Inexistente
         vm.SelectGroup("GRP_NONEXISTENT");
-        Assert.Equal(0, vm.CountMonitored);
+        Assert.Equal(0, vm.CountInbox);
         Assert.Equal(0, vm.CountNewActivities);
         Assert.Equal(0, vm.CountDestined);
         Assert.Equal(0, vm.CountAttention);
@@ -351,7 +351,7 @@ public class M4FenceAdversarialTests : IDisposable
         // Verifica consistência final
         vm.SelectGroup(null);
         vm.RefreshCounts();
-        Assert.Equal(iterations, vm.CountMonitored);
+        Assert.Equal(iterations, vm.CountInbox);
         Assert.Equal(iterations, vm.DisplayedProcesses.Count);
     }
 
