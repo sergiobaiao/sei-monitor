@@ -18,6 +18,7 @@ namespace SeiMonitor.Tests;
 /// 1s watchdog timer em crash/restart do Explorer, limites de geometria e filtragem de grupos.
 /// </summary>
 [SupportedOSPlatform("windows")]
+[Collection(WpfCollection.Name)]
 public class M4FenceAdversarialTests : IDisposable
 {
     private readonly Database _db;

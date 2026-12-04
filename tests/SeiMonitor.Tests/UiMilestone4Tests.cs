@@ -18,6 +18,7 @@ namespace SeiMonitor.Tests;
 /// Executa 100% headless sem necessidade de sessão interativa ou display conectado.
 /// </summary>
 [SupportedOSPlatform("windows")]
+[Collection(WpfCollection.Name)]
 public class UiMilestone4Tests : IDisposable
 {
     private readonly Database _db;

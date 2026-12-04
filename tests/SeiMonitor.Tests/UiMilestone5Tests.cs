@@ -27,6 +27,7 @@ namespace SeiMonitor.Tests;
 /// 10. Telas WPF em STA Thread (MainWindow, DetailWindow, Theme)
 /// </summary>
 [SupportedOSPlatform("windows")]
+[Collection(WpfCollection.Name)]
 public class UiMilestone5Tests : IDisposable
 {
     private readonly Database _db;

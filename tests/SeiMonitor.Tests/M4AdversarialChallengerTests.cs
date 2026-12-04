@@ -22,6 +22,7 @@ namespace SeiMonitor.Tests;
 /// 4. Flyout: auto-close em Deactivated, debounce de 250ms e ciclo de vida STA
 /// </summary>
 [SupportedOSPlatform("windows")]
+[Collection(WpfCollection.Name)]
 public class M4AdversarialChallengerTests : IDisposable
 {
     private readonly Database _db;
