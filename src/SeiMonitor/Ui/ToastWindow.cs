@@ -52,8 +52,7 @@ public sealed class ToastWindow : Window
 
         var body = new StackPanel();
         body.Children.Add(header);
-        body.Children.Add(Text(process.ProtocoloFormatado, 14, FontWeights.Bold, "Fg"));
-        body.Children.Add(Text(process.TipoProcessoExibido, 11, FontWeights.Normal, "FgMuted"));
+        body.Children.Add(Text($"{process.ProtocoloFormatado} - {process.DescricaoExibida}", 14, FontWeights.Bold, "Fg"));
         if (!string.IsNullOrWhiteSpace(process.UltimaAtividadeExibida))
             body.Children.Add(Text(process.UltimaAtividadeExibida, 12, FontWeights.Normal, "Fg", new Thickness(0, 6, 0, 0)));
         body.Children.Add(open);
