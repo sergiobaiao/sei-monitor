@@ -262,6 +262,7 @@ public class UiMilestone4Tests : IDisposable
         Assert.Equal(2, vm.CountMonitored);
 
         // Filtra por grupo Urgentes
+        vm.ToggleFilter(ProcessListFilter.Acompanhamento); // os dois são só acompanhamento
         vm.SelectGroup("GRP_URG");
         Assert.Equal(1, vm.CountMonitored);
         Assert.Equal(0, vm.CountDestined); // atribuídos só contam na caixa
@@ -271,7 +272,9 @@ public class UiMilestone4Tests : IDisposable
         // Remove filtro
         vm.SelectGroup(null);
         Assert.Equal(2, vm.CountMonitored);
-        Assert.Empty(vm.DisplayedProcesses); // sem grupo o fence lista só a caixa; os dois são só acompanhamento
+        Assert.Equal(2, vm.DisplayedProcesses.Count);
+        vm.ToggleFilter(ProcessListFilter.Acompanhamento); // clicar de novo volta para a caixa
+        Assert.Empty(vm.DisplayedProcesses);
     }
 
     [Fact]
@@ -567,9 +570,15 @@ public class UiMilestone4Tests : IDisposable
         Assert.Equal(1, vm.CountAcomp);
         Assert.Equal(1, vm.CountCaixa);
 
-        Assert.Single(vm.Destinados);
-        Assert.Equal("401", vm.Destinados[0].Id);
-        Assert.Equal(2, vm.UltimasMovimentacoes.Count);
+        // Padrão: caixa de entrada; boxes trocam a lista e o box ativo clicado de novo volta para a caixa.
+        Assert.Equal("401", Assert.Single(vm.Processos).Id);
+        vm.ToggleFilter(ProcessListFilter.Acompanhamento);
+        Assert.Equal("402", Assert.Single(vm.Processos).Id);
+        vm.ToggleFilter(ProcessListFilter.Geral);
+        Assert.Empty(vm.Processos);
+        vm.ToggleFilter(ProcessListFilter.Geral);
+        Assert.Equal(ProcessListFilter.Caixa, vm.ListFilter);
+        Assert.Equal("401", Assert.Single(vm.Processos).Id);
     }
 
     [Fact]

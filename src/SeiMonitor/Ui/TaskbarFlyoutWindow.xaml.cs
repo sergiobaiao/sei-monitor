@@ -135,56 +135,36 @@ public partial class TaskbarFlyoutWindow : Window
         CntAcomp.Text = _viewModel.CountAcomp.ToString();
         CntCaixa.Text = _viewModel.CountCaixa.ToString();
 
-        // 3. Renderiza Card Destinados
-        PanelDestinados.Children.Clear();
-        BadgeDestinadosHeader.Text = $"({_viewModel.Destinados.Count})";
+        // Box ativo com borda grossa; lista mostra os processos dele.
+        foreach (var box in new[] { BoxAtribuidos, BoxGeral, BoxAcomp, BoxCaixa })
+            box.BorderThickness = new Thickness(box.Tag as string == _viewModel.ListFilter.ToString() ? 2.5 : 1);
 
-        if (_viewModel.Destinados.Count == 0)
+        TxtListTitle.Text = _viewModel.ListTitle;
+        BadgeListHeader.Text = $"({_viewModel.Processos.Count})";
+        PanelProcessos.Children.Clear();
+        if (_viewModel.Processos.Count == 0)
         {
             var empty = new TextBlock
             {
-                Text = "Nenhum processo destinado pendente.",
+                Text = "Nenhum processo.",
                 FontSize = 11,
                 Margin = new Thickness(0, 4, 0, 4)
             };
             empty.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
-            PanelDestinados.Children.Add(empty);
+            PanelProcessos.Children.Add(empty);
         }
         else
         {
-            foreach (var proc in _viewModel.Destinados)
+            foreach (var proc in _viewModel.Processos)
             {
-                PanelDestinados.Children.Add(CreateProcessRow(proc, isPriority: true));
-            }
-        }
-
-        // 4. Renderiza Card Movimentações Recentes
-        PanelMovimentacoes.Children.Clear();
-        BadgeMovimentacoesHeader.Text = $"({_viewModel.UltimasMovimentacoes.Count})";
-
-        if (_viewModel.UltimasMovimentacoes.Count == 0)
-        {
-            var empty = new TextBlock
-            {
-                Text = "Nenhuma movimentação registrada.",
-                FontSize = 11,
-                Margin = new Thickness(0, 4, 0, 4)
-            };
-            empty.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
-            PanelMovimentacoes.Children.Add(empty);
-        }
-        else
-        {
-            foreach (var proc in _viewModel.UltimasMovimentacoes)
-            {
-                PanelMovimentacoes.Children.Add(CreateProcessRow(proc, isPriority: false));
+                PanelProcessos.Children.Add(CreateProcessRow(proc));
             }
         }
 
         TxtLastSync.Text = _viewModel.LastSyncText;
     }
 
-    private UIElement CreateProcessRow(MonitoredProcess proc, bool isPriority)
+    private UIElement CreateProcessRow(MonitoredProcess proc)
     {
         var border = new Border
         {
@@ -194,61 +174,33 @@ public partial class TaskbarFlyoutWindow : Window
             Margin = new Thickness(0, 0, 0, 6)
         };
         border.SetResourceReference(Border.BackgroundProperty, "Bg3");
-        border.SetResourceReference(Border.BorderBrushProperty, isPriority ? "UrgentBrush" : "BorderBrush");
+        border.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var textStack = new StackPanel();
+        var textStack = new StackPanel { ToolTip = proc.DescricaoExibida };
 
-        // Número do processo e badge de terceiro
-        var titlePanel = new StackPanel { Orientation = Orientation.Horizontal };
+        // Número: não lido em negrito vermelho, lido normal (mesma regra da janela principal).
         var txtProtocolo = new TextBlock
         {
             Text = proc.ProtocoloFormatado,
-            FontWeight = FontWeights.Bold,
+            FontWeight = proc.IsReadLocally ? FontWeights.Normal : FontWeights.Bold,
             FontSize = 11
         };
-        // Não lido em vermelho.
         txtProtocolo.SetResourceReference(TextBlock.ForegroundProperty, proc.IsReadLocally ? "Fg" : "UrgentBrush");
-        titlePanel.Children.Add(txtProtocolo);
+        textStack.Children.Add(txtProtocolo);
 
-        if (proc.AbertoPorTerceiro)
+        var descricao = new TextBlock
         {
-            var badgeAberto = new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(0x78, 0x35, 0x0F)),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(4, 1, 4, 1),
-                Margin = new Thickness(6, 0, 0, 0)
-            };
-            badgeAberto.Child = new TextBlock
-            {
-                Text = $"👁️ {proc.UltimoUsuarioNome ?? "Colega"}",
-                FontSize = 9,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A))
-            };
-            titlePanel.Children.Add(badgeAberto);
-        }
-
-        textStack.Children.Add(titlePanel);
-
-        // Descrição do último andamento
-        var activityText = proc.UltimaAtividadeExibida;
-        if (!string.IsNullOrWhiteSpace(activityText))
-        {
-            var activity = new TextBlock
-            {
-                Text = activityText,
-                FontSize = 10,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 2, 0, 0)
-            };
-            activity.SetResourceReference(TextBlock.ForegroundProperty, "FgMuted");
-            textStack.Children.Add(activity);
-        }
+            Text = proc.DescricaoExibida,
+            FontSize = 10,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 2, 0, 0)
+        };
+        descricao.SetResourceReference(TextBlock.ForegroundProperty, "FgMuted");
+        textStack.Children.Add(descricao);
 
         grid.Children.Add(textStack);
         Grid.SetColumn(textStack, 0);
@@ -291,6 +243,16 @@ public partial class TaskbarFlyoutWindow : Window
         {
             _db.Log("WARN", $"Falha ao abrir processo no navegador: {ex.Message}");
         }
+    }
+
+    private void OnBoxClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse<ProcessListFilter>(tag, out var filter))
+        {
+            _viewModel.ToggleFilter(filter);
+            RefreshData();
+        }
+        e.Handled = true;
     }
 
     private async void OnSyncClick(object sender, RoutedEventArgs e)

@@ -1327,10 +1327,9 @@ public sealed class FenceViewModel : INotifyPropertyChanged
             // Geral: caixa sem atribuição ao usuário logado (sem ninguém ou com outra pessoa).
             CountAttention = processes.Count(p => NaCaixa(p) && !p.DestinadoAoUsuario);
 
-            // Lista: caixa de entrada (com grupo escolhido, os processos do grupo), mais recentes primeiro.
-            var listed = filterGroup == null ? processes.Where(NaCaixa) : processes;
+            // Lista: processos do box escolhido (padrão: caixa de entrada), na ordem da caixa do SEI.
             DisplayedProcesses.Clear();
-            foreach (var proc in MonitoredProcess.InSeiInboxOrder(listed).Take(50))
+            foreach (var proc in MonitoredProcess.Filter(processes, ListFilter))
             {
                 DisplayedProcesses.Add(proc);
             }
@@ -1345,6 +1344,17 @@ public sealed class FenceViewModel : INotifyPropertyChanged
     {
         SelectedGroupId = groupId;
     }
+
+    private ProcessListFilter _listFilter = ProcessListFilter.Caixa;
+    public ProcessListFilter ListFilter
+    {
+        get => _listFilter;
+        set { if (SetField(ref _listFilter, value)) RefreshCounts(); }
+    }
+
+    /// <summary>Clique num box: mostra os processos dele; clicar de novo no ativo volta para a caixa.</summary>
+    public void ToggleFilter(ProcessListFilter filter) =>
+        ListFilter = filter == ListFilter ? ProcessListFilter.Caixa : filter;
 
     public void ToggleCollapse()
     {
@@ -1610,8 +1620,27 @@ public sealed class TaskbarFlyoutViewModel : INotifyPropertyChanged
         private set => SetField(ref _lastSyncText, value);
     }
 
-    public ObservableCollection<MonitoredProcess> Destinados { get; } = new();
-    public ObservableCollection<MonitoredProcess> UltimasMovimentacoes { get; } = new();
+    private ProcessListFilter _listFilter = ProcessListFilter.Caixa;
+    public ProcessListFilter ListFilter
+    {
+        get => _listFilter;
+        set { if (SetField(ref _listFilter, value)) RefreshData(); }
+    }
+
+    /// <summary>Clique num box: mostra os processos dele; clicar de novo no ativo volta para a caixa.</summary>
+    public void ToggleFilter(ProcessListFilter filter) =>
+        ListFilter = filter == ListFilter ? ProcessListFilter.Caixa : filter;
+
+    public string ListTitle => ListFilter switch
+    {
+        ProcessListFilter.Atribuidos => "🎯 Atribuídos a Você",
+        ProcessListFilter.Geral => "👁️ Geral",
+        ProcessListFilter.Acompanhamento => "📂 Acompanhamento Especial",
+        ProcessListFilter.NaoLidos => "⚡ Não lidos",
+        _ => "📥 Caixa de Entrada"
+    };
+
+    public ObservableCollection<MonitoredProcess> Processos { get; } = new();
 
     private void OnPollerProcessChanged(ProcessChangedEventArgs e)
     {
@@ -1639,22 +1668,16 @@ public sealed class TaskbarFlyoutViewModel : INotifyPropertyChanged
             Subheader = $"Unidade: {_config.SeiUnidadeSigla}";
 
             var processes = _db.ListMonitoredProcesses();
-            CountDestinados = processes.Count(p => p.DestinadoAoUsuario);
+            CountDestinados = processes.Count(p => p.NaCaixa && p.DestinadoAoUsuario);
             // Geral: caixa sem atribuição ao usuário logado (sem ninguém ou com outra pessoa).
             CountTerceiros = processes.Count(p => p.Origem is "CAIXA_ENTRADA" or "AMBOS" && !p.DestinadoAoUsuario);
             CountAcomp = processes.Count(p => p.Origem == "ACOMPANHAMENTO" || p.Origem == "AMBOS");
             CountCaixa = processes.Count(p => p.Origem == "CAIXA_ENTRADA" || p.Origem == "AMBOS");
 
-            Destinados.Clear();
-            foreach (var p in processes.Where(p => p.DestinadoAoUsuario).Take(5))
+            Processos.Clear();
+            foreach (var p in MonitoredProcess.Filter(processes, ListFilter))
             {
-                Destinados.Add(p);
-            }
-
-            UltimasMovimentacoes.Clear();
-            foreach (var p in processes.OrderByDescending(p => p.UltimaAtividadeData).Take(8))
-            {
-                UltimasMovimentacoes.Add(p);
+                Processos.Add(p);
             }
 
             LastSyncText = _poller.LastSyncTime.HasValue

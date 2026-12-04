@@ -23,6 +23,17 @@ public sealed class MonitoredProcess
     /// <summary>Ordem das listas da caixa: a mesma da tela do SEI; sem posição, último andamento mais recente.</summary>
     public static IEnumerable<MonitoredProcess> InSeiInboxOrder(IEnumerable<MonitoredProcess> items) =>
         items.OrderBy(p => p.OrdemCaixa ?? int.MaxValue).ThenByDescending(p => p.UltimaAtividadeOrdem ?? DateTime.MinValue);
+    public bool NaCaixa => Origem is "CAIXA_ENTRADA" or "AMBOS";
+    /// <summary>Processos do box clicado no fence/flyout, na ordem da caixa do SEI.</summary>
+    public static IEnumerable<MonitoredProcess> Filter(IEnumerable<MonitoredProcess> items, ProcessListFilter filter) =>
+        InSeiInboxOrder(items.Where(p => filter switch
+        {
+            ProcessListFilter.NaoLidos => p.NaCaixa && !p.IsReadLocally,
+            ProcessListFilter.Atribuidos => p.NaCaixa && p.DestinadoAoUsuario,
+            ProcessListFilter.Geral => p.NaCaixa && !p.DestinadoAoUsuario,
+            ProcessListFilter.Acompanhamento => p.Origem is "ACOMPANHAMENTO" or "AMBOS",
+            _ => p.NaCaixa
+        }));
     public string ObservacaoOuDescricao => !string.IsNullOrWhiteSpace(Observacao) ? Observacao! : DescricaoExibida;
     /// <summary>Data do último andamento para ordenação (texto dd/MM/yyyy HH:mm:ss não ordena).</summary>
     public DateTime? UltimaAtividadeOrdem => DateTime.TryParseExact(UltimaAtividadeData?.Trim(),
@@ -410,3 +421,5 @@ public interface ISeiPoller : IDisposable, IAsyncDisposable
     void CancelSync() { }
 }
 
+/// <summary>Box do fence/flyout que define a lista; a caixa de entrada é o padrão.</summary>
+public enum ProcessListFilter { Caixa, NaoLidos, Atribuidos, Geral, Acompanhamento }

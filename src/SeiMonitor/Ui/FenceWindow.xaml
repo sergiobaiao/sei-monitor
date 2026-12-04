@@ -105,7 +105,7 @@
                 <!-- Pills: caixa de entrada (4) + monitorados -->
                 <UniformGrid Grid.Row="0" Columns="5" Margin="0,0,0,8">
                     <!-- Pill Caixa de Entrada -->
-                    <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillMonitoredBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0" ToolTip="Caixa de Entrada">
+                    <Border x:Name="PillCaixa" Tag="Caixa" MouseLeftButtonUp="OnPillClick" Cursor="Hand" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillMonitoredBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0" ToolTip="Caixa de Entrada">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="📥" FontSize="10" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCntInbox" Text="0" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -113,7 +113,7 @@
                         </StackPanel>
                     </Border>
                     <!-- Pill Novos Andamentos -->
-                    <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
+                    <Border x:Name="PillNaoLidos" Tag="NaoLidos" MouseLeftButtonUp="OnPillClick" Cursor="Hand" ToolTip="Não lidos na Caixa de Entrada" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="⚡" FontSize="10" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCntNewDocs" Text="0" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -121,7 +121,7 @@
                         </StackPanel>
                     </Border>
                     <!-- Pill Atribuídos ao usuário -->
-                    <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
+                    <Border x:Name="PillAtribuidos" Tag="Atribuidos" MouseLeftButtonUp="OnPillClick" Cursor="Hand" ToolTip="Na Caixa de Entrada, atribuídos a você" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="🎯" FontSize="10" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCntDestined" Text="0" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -129,7 +129,7 @@
                         </StackPanel>
                     </Border>
                     <!-- Pill Geral: caixa sem atribuição ao usuário -->
-                    <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillAttentionBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
+                    <Border x:Name="PillGeral" Tag="Geral" MouseLeftButtonUp="OnPillClick" Cursor="Hand" ToolTip="Geral: caixa sem atribuição a você" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillAttentionBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="👁️" FontSize="10" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCntAttention" Text="0" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -137,7 +137,7 @@
                         </StackPanel>
                     </Border>
                     <!-- Pill Monitorados (Acompanhamento Especial), separada da caixa -->
-                    <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillMonitoredBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="6,0,2,0" ToolTip="Monitorados (Acompanhamento Especial)">
+                    <Border x:Name="PillAcomp" Tag="Acompanhamento" MouseLeftButtonUp="OnPillClick" Cursor="Hand" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillMonitoredBrush}" BorderThickness="1" CornerRadius="6" Padding="4,4" Margin="6,0,2,0" ToolTip="Monitorados (Acompanhamento Especial)">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="📂" FontSize="10" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCntMonitored" Text="0" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>

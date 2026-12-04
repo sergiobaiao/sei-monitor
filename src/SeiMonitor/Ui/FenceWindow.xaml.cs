@@ -161,7 +161,8 @@ public partial class FenceWindow : Window
             e.PropertyName == nameof(FenceViewModel.CountMonitored) ||
             e.PropertyName == nameof(FenceViewModel.CountNewActivities) ||
             e.PropertyName == nameof(FenceViewModel.CountDestined) ||
-            e.PropertyName == nameof(FenceViewModel.CountAttention))
+            e.PropertyName == nameof(FenceViewModel.CountAttention) ||
+            e.PropertyName == nameof(FenceViewModel.ListFilter))
         {
             UpdatePills();
         }
@@ -178,6 +179,16 @@ public partial class FenceWindow : Window
         TxtCntNewDocs.Text = _viewModel.CountNewActivities.ToString();
         TxtCntDestined.Text = _viewModel.CountDestined.ToString();
         TxtCntAttention.Text = _viewModel.CountAttention.ToString();
+        // Box ativo com borda grossa: indica qual lista o fence está mostrando.
+        foreach (var pill in new[] { PillCaixa, PillNaoLidos, PillAtribuidos, PillGeral, PillAcomp })
+            pill.BorderThickness = new Thickness(pill.Tag as string == _viewModel.ListFilter.ToString() ? 2.5 : 1);
+    }
+
+    private void OnPillClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse<ProcessListFilter>(tag, out var filter))
+            _viewModel.ToggleFilter(filter);
+        e.Handled = true;
     }
 
     private void OnHeaderDown(object sender, MouseButtonEventArgs e)

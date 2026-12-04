@@ -79,7 +79,7 @@
             <!-- 2. Contadores (Pills) -->
             <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
                 <!-- Pill Atribuídos ao usuário -->
-                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
+                <Border x:Name="BoxAtribuidos" Tag="Atribuidos" MouseLeftButtonUp="OnBoxClick" Cursor="Hand" ToolTip="Na Caixa de Entrada, atribuídos a você" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillNewDocsBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="🎯" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntDestinados" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -87,7 +87,7 @@
                     </StackPanel>
                 </Border>
                 <!-- Pill Geral: caixa sem atribuição ou atribuída a outra pessoa -->
-                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillAttentionBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
+                <Border x:Name="BoxGeral" Tag="Geral" MouseLeftButtonUp="OnBoxClick" Cursor="Hand" ToolTip="Caixa sem atribuição a você" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource PillAttentionBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="👁️" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntTerceiros" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -95,7 +95,7 @@
                     </StackPanel>
                 </Border>
                 <!-- Pill Acompanhamento -->
-                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource UrgentBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
+                <Border x:Name="BoxAcomp" Tag="Acompanhamento" MouseLeftButtonUp="OnBoxClick" Cursor="Hand" ToolTip="Acompanhamento Especial" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource UrgentBrush}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="📂" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntAcomp" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -103,7 +103,7 @@
                     </StackPanel>
                 </Border>
                 <!-- Pill Caixa -->
-                <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
+                <Border x:Name="BoxCaixa" Tag="Caixa" MouseLeftButtonUp="OnBoxClick" Cursor="Hand" ToolTip="Caixa de Entrada" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="8" Padding="6,6" Margin="2,0">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="📥" FontSize="11" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="CntCaixa" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center"/>
@@ -115,25 +115,14 @@
             <!-- 3. Lista de Cards com Scroll -->
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10">
                 <StackPanel>
-                    <!-- Card 1: Destinados a Você -->
+                    <!-- Lista do box escolhido (padrão: Caixa de Entrada) -->
                     <Border Background="{DynamicResource Bg2}" CornerRadius="10" Padding="12" Margin="0,0,0,10">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="🎯 Atribuídos a Você" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}"/>
-                                <TextBlock x:Name="BadgeDestinadosHeader" Text="(0)" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="4,0,0,0"/>
+                                <TextBlock x:Name="TxtListTitle" Text="📥 Caixa de Entrada" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}"/>
+                                <TextBlock x:Name="BadgeListHeader" Text="(0)" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="4,0,0,0"/>
                             </DockPanel>
-                            <StackPanel x:Name="PanelDestinados"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Card 2: Últimas Movimentações na Unidade -->
-                    <Border Background="{DynamicResource Bg2}" CornerRadius="10" Padding="12" Margin="0,0,0,10">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="⚡ Últimas Movimentações" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Fg}"/>
-                                <TextBlock x:Name="BadgeMovimentacoesHeader" Text="" FontSize="11" Foreground="{DynamicResource FgMuted}" Margin="4,0,0,0"/>
-                            </DockPanel>
-                            <StackPanel x:Name="PanelMovimentacoes"/>
+                            <StackPanel x:Name="PanelProcessos"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
